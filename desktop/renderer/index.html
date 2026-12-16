@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentIde</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="board.css">
+  <link rel="stylesheet" href="factory.css">
+</head>
+<body class="no-project">
+  <header class="titlebar" id="titlebar">
+    <button class="icon-button" id="toggle-left" type="button" title="Toggle sidebar (⌘B)" aria-label="Toggle sidebar" data-icon="sidebar"></button>
+    <span class="brand-logo" data-icon="logo"></span>
+    <span class="brand-name">AgentIde</span>
+    <span class="title-sep" aria-hidden="true">/</span>
+    <span class="title-project" id="title-project">No project</span>
+    <span class="titlebar-spacer"></span>
+    <button class="icon-button" id="toggle-board" type="button" title="Project board" aria-label="Project board" data-icon="board"></button>
+    <button class="icon-button" id="toggle-right" type="button" title="Toggle panel (⌘J)" aria-label="Toggle panel" data-icon="panel"></button>
+  </header>
+
+  <aside class="sidebar" id="sidebar" aria-label="Projects and chats">
+    <button class="sidebar-action" id="open-folder" type="button" data-testid="open-folder">
+      <span data-icon="folder-plus"></span><span>Open folder</span><kbd>⌘O</kbd>
+    </button>
+    <div class="sidebar-heading"><h2>Projects</h2></div>
+    <ul class="project-list" id="project-list" data-testid="project-list"></ul>
+    <p class="sidebar-hint" id="project-empty">No projects yet. Open a folder to get started.</p>
+
+    <!-- Moved under the active project item by app.js -->
+    <div class="chat-section" id="chat-section" hidden>
+      <button class="chat-new" id="show-board" type="button"><span data-icon="board"></span>Board</button>
+      <button class="chat-new" id="new-chat" type="button" data-testid="new-chat">
+        <span data-icon="plus"></span><span>New chat</span><kbd>⌘N</kbd>
+      </button>
+      <ul class="chat-list" id="chat-list" data-testid="chat-list"></ul>
+    </div>
+  </aside>
+
+  <main class="workspace-card" id="workspace">
+    <section id="board-view" aria-label="Project board" hidden>
+      <header class="board-toolbar">
+        <h1>Board</h1>
+        <label class="board-search"><span data-icon="search"></span>
+          <input type="search" id="board-query" placeholder="Search board" aria-label="Search board">
+        </label>
+        <button class="icon-button" id="refresh-board" type="button" title="Refresh board" aria-label="Refresh board" data-icon="refresh"></button>
+        <button class="primary small" id="add-task" type="button"><span data-icon="plus"></span>Task</button>
+      </header>
+      <div id="board-setup" class="integration-actions panel-note" hidden>
+        <span id="board-setup-note"></span><button type="button" class="primary small" id="board-init">Enable Beads</button>
+      </div>
+      <div id="board-columns"></div>
+      <dialog id="task-dialog" aria-labelledby="task-heading"></dialog>
+    </section>
+    <section class="chat-view" id="chat-view">
+    <!-- No project -->
+    <section class="empty-view" id="empty-view">
+      <div class="empty-inner">
+        <span class="empty-logo" data-icon="logo"></span>
+        <h1>What would you like to work on?</h1>
+        <p>Start typing below. Choose a project folder before sending your message.</p>
+        <button class="primary big" id="choose-folder-big" type="button" data-testid="choose-folder-big">
+          <span data-icon="folder"></span><span>Choose folder</span>
+        </button>
+        <div class="recent" id="recent-wrap" hidden>
+          <h2>Recent projects</h2>
+          <ul id="recent-list" class="recent-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chat -->
+      <div class="chat-header" id="chat-header">
+        <div class="chat-header-title">
+          <strong id="chat-title">New chat</strong>
+          <span class="chip" id="chat-step-chip" hidden></span>
+          <span class="chip subtle" id="chat-agent-chip" hidden></span>
+        </div>
+        <span class="run-indicator" id="run-indicator" hidden><span class="spinner"></span>Agent is working…</span>
+      </div>
+
+      <div id="context-meter" hidden></div>
+      <div id="factory-task" hidden></div>
+      <div class="messages" id="messages" data-testid="messages" aria-live="polite"></div>
+
+      <div class="composer-wrap">
+        <div id="build-request" hidden></div>
+        <form class="composer" id="composer" autocomplete="off" novalidate>
+          <div class="bead-context" id="bead-context" hidden>
+            <button type="button" class="bead-link" id="bead-link"></button>
+            <button type="button" class="icon-button" id="unlink-bead" aria-label="Remove bead from draft" title="Remove from draft" data-icon="x"></button>
+          </div>
+          <textarea id="composer-input" data-testid="composer-input" rows="1" spellcheck="false"
+            placeholder="Describe what the agent should do…  (Enter to send, Shift+Enter for a new line)"></textarea>
+          <div class="composer-bar">
+            <label class="pill-select" title="Agent">
+              <span data-icon="bot"></span>
+              <select id="agent-select" data-testid="agent-select" aria-label="Agent"></select>
+            </label>
+            <label class="pill-select" title="Step">
+              <span data-icon="steps"></span>
+              <select id="step-select" data-testid="step-select" aria-label="Step"></select>
+            </label>
+            <button type="button" class="context-button" id="show-skills" title="Choose skills">
+              <span data-icon="tool"></span><span id="skill-count">Skills</span>
+            </button>
+            <button type="button" class="context-button" id="show-beads" title="Link a bead">
+              <span data-icon="list"></span>Beads
+            </button>
+            <label class="pill-select" title="Permission mode">
+              <span data-icon="shield"></span>
+              <select id="permission-select" data-testid="permission-select" aria-label="Permission mode">
+                <option value="acceptEdits">Accept edits</option>
+                <option value="plan">Plan mode</option>
+                <option value="bypassPermissions">Full access</option>
+              </select>
+            </label>
+            <label class="pill-select" id="model-pill" title="Model for this agent (empty = the CLI's default)">
+              <span data-icon="cpu"></span>
+              <input id="model-input" data-testid="model-input" list="model-options" placeholder="Default model"
+                aria-label="Model" spellcheck="false" autocomplete="off" maxlength="100">
+              <datalist id="model-options"></datalist>
+            </label>
+            <label class="pill-select" id="effort-pill" title="Effort for this agent">
+              <span data-icon="gauge"></span>
+              <select id="effort-select" data-testid="effort-select" aria-label="Effort"></select>
+            </label>
+            <span class="composer-spacer"></span>
+            <button class="send-button" id="send" type="submit" data-testid="send" title="Send (Enter)" aria-label="Send">
+              <span data-icon="send"></span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <aside class="panel" id="panel" aria-label="Steps, skills, Beads, memory and Factory">
+    <div class="panel-tabs" role="tablist">
+      <button class="panel-tab" id="panel-tab-steps" data-testid="panel-tab-steps" data-tab="steps" type="button" role="tab">Steps</button>
+      <button class="panel-tab" id="panel-tab-skills" data-testid="panel-tab-skills" data-tab="skills" type="button" role="tab">Skills</button>
+      <button class="panel-tab active" id="panel-tab-beads" data-testid="panel-tab-beads" data-tab="beads" type="button" role="tab">Beads</button>
+      <button class="panel-tab" id="panel-tab-memory" data-tab="memory" type="button" role="tab">Memory</button>
+      <button class="panel-tab" id="panel-tab-factory" data-tab="factory" type="button" role="tab">Factory</button>
+    </div>
+    <div class="panel-body" id="panel-factory" data-pane="factory" hidden></div>
+
+    <div class="panel-body" id="panel-memory" data-pane="memory" hidden>
+      <section class="integration">
+        <h3>Obsidian</h3>
+        <p class="panel-note">Up to three approved, relevant notes from this project are shared with the agent on each turn. Only this project’s subfolder is read.</p>
+        <p class="panel-note mono" id="memory-path"></p>
+        <div class="integration-actions">
+          <button type="button" class="ghost small" id="choose-vault">Choose vault…</button>
+          <button type="button" class="ghost small" id="default-vault">Use default</button>
+          <button type="button" class="ghost small" id="open-memory">Show folder</button>
+        </div>
+        <form id="memory-form">
+          <select class="text-input" id="note-kind" aria-label="Note type">
+            <option>Decision</option><option>Handoff</option><option>Lesson</option><option>Topic</option>
+          </select>
+          <textarea class="text-input" rows="4" id="note-body" placeholder="What should future chats remember?" required maxlength="20000"></textarea>
+          <div class="integration-actions">
+            <button type="submit" class="primary small" id="save-note">Save note</button>
+            <button type="button" class="ghost small" id="use-reply">Use last reply</button>
+          </div>
+        </form>
+        <label class="panel-note"><input type="checkbox" id="auto-memory"> Save proposals from final replies from successful linked Build and Review runs</label>
+        <details><summary id="note-count"></summary><ul id="note-list" class="panel-note"></ul></details>
+      </section>
+      <section class="integration" id="lake"></section>
+      <section class="integration">
+        <h3>rtk</h3>
+        <p id="rtk-status" class="panel-note"></p>
+        <div id="rtk-hooks"></div>
+      </section>
+    </div>
+
+    <div class="panel-body" id="panel-steps" data-pane="steps" hidden>
+      <div class="panel-head">
+        <p class="panel-note">Choose a step for a new chat. You can also chat freely.</p>
+        <button class="ghost small" id="add-step" data-testid="add-step" type="button"><span data-icon="plus"></span>Add step</button>
+      </div>
+      <ul class="step-list" id="step-list" data-testid="step-list"></ul>
+    </div>
+
+    <div class="panel-body" id="panel-skills" data-pane="skills" hidden>
+      <div class="panel-head">
+        <p class="panel-note" id="skills-instruction"></p>
+        <button class="ghost small" id="upload-skills" data-testid="upload-skills" type="button"><span data-icon="upload"></span>Upload .md</button>
+      </div>
+      <div id="skill-reviews"></div>
+      <ul class="skill-list" id="skill-list" data-testid="skill-list"></ul>
+    </div>
+
+    <div class="panel-body" id="panel-beads" data-pane="beads">
+      <div class="beads-setup" id="beads-setup" hidden>
+        <p class="panel-note" id="setup-note"></p>
+        <button class="primary small" id="init-beads" data-testid="init-beads" type="button">Enable Beads</button>
+      </div>
+      <div class="beads-main" id="beads-main" hidden>
+        <input class="text-input" id="new-bead-input" data-testid="new-bead-input" type="text" placeholder="New bead…  (Enter to create)" aria-label="New bead">
+        <button type="button" class="ghost small" id="import-beans" hidden>Import missing Beans issues</button>
+        <div class="bead-list" id="bead-list" data-testid="bead-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <footer class="statusbar" id="statusbar">
+    <span class="status-item mono" id="status-path">No project</span>
+    <span class="status-spacer"></span>
+    <span class="status-item" id="status-agent"></span>
+    <span class="status-item" id="status-permission"></span>
+    <span class="status-item mono" id="status-cost" hidden></span>
+  </footer>
+
+  <div class="toast-stack" id="toast" data-testid="toast" role="status" aria-live="polite"></div>
+  <div class="context-menu" id="context-menu" hidden></div>
+
+  <script src="markdown.js"></script>
+  <script src="board.js"></script>
+  <dialog id="factory-dialog" aria-label="Factory task"></dialog>
+  <script src="factory.js"></script>
+  <script src="factory-task.js"></script>
+  <script src="skill-review.js"></script>
+  <script src="lake.js"></script>
+  <script src="context.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
