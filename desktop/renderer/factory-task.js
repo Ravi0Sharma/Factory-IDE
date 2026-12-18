@@ -1,0 +1,112 @@
+'use strict';
+
+window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, loadBeads, loadChats }) => {
+  const bar = $('factory-task');
+  const dialog = $('factory-dialog');
+  const button = (text, onclick, primary = false) => h('button', { type: 'button', text, onclick, class: (primary ? 'primary' : 'ghost') + ' small' });
+  const note = text => h('p', { class: 'panel-note', text });
+  const field = (label, input) => h('label', {}, label, input);
+  const area = (value, rows = 2) => h('textarea', { class: 'text-input', required: true, rows, text: value });
+  const lines = input => input.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+  let generation = 0;
+  function show(title, ...nodes) {
+    dialog.replaceChildren(h('header', {}, h('strong', { text: title }), button('Close', () => dialog.close())), ...nodes);
+    dialog.showModal();
+  }
+  async function action(p, id, type, data) {
+    dialog.close();
+    await call('factoryAction', p, id, type, data);
+    if (p === state.project) {
+      await Promise.all([loadBeads(), loadChats()]);
+      if (id === state.chatId) await refreshOpenChat();
+    }
+  }
+  function edit(info, p, id) {
+    const current = info.run?.contract;
+    const beadId = state.chat?.beadId || state.draft.beadId;
+    const bead = state.beads.find(item => item.id === beadId);
+    const goal = area(current?.goal || $('composer-input').value || state.chat?.messages.find(m => m.role === 'user')?.text ||
+      [bead?.title, bead?.body].filter(Boolean).join('\n'), 3);
+    const scope = area(current?.scope.join('\n') || '', 2);
+    scope.placeholder = 'renderer/**, test/**';
+    const protectedPaths = area(current?.protected.join('\n') || '', 1);
+    protectedPaths.required = false;
+    const evidence = area(current?.done_when.map(c => c.check ? '@' + c.check : c).join('\n') || '@unit');
+    const budget = current?.budget || {};
+    const number = (value, min) => h('input', { class: 'text-input', type: 'number', min, value, required: true });
+    const minutes = number(budget.max_minutes ?? info.defaults.maxMinutes, 1);
+    const tokens = number(budget.max_tokens ?? info.defaults.maxTokens, 1);
+    const retries = number(budget.max_retries ?? 3, 0);
+    const submit = h('button', { type: 'submit', class: 'primary', text: info.mode === 'Factory' ? 'Approve & start' :
+      info.mode === 'Autonomous' ? 'Approve for queue' : 'Approve contract' });
+    const form = h('form', {}, field('Goal', goal), field('Allowed paths', scope), field('Protected paths', protectedPaths),
+      field('Acceptance criteria · one per line', evidence),
+      note('Use @checkName for automated evidence. Other criteria need your sign-off. Project limits still apply.'),
+      h('div', { class: 'task-fields' }, field('Minutes', minutes), field('Tokens', tokens), field('Repairs', retries)),
+      note('Factory requests read-only agent sessions and applies scoped text edits. CLI enforcement varies. Approved checks run in a temporary project copy.'),
+      submit);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (submit.disabled || state.project !== p || state.chatId !== id) return;
+      submit.disabled = true;
+      if (!id) {
+        const chat = await call('createChat', p, { ...state.draft, agent: state.draft.agent || state.settings.defaultAgent, title: goal.value.slice(0, 60) });
+        if (!chat || state.project !== p) { submit.disabled = false; return; }
+        id = chat.id;
+        await openChat(id);
+      }
+      await action(p, id, 'contract', { goal: goal.value, scope: lines(scope), protected: lines(protectedPaths),
+        done_when: evidence.value.split('\n').map(s => s.trim()).filter(Boolean).map(s => s.startsWith('@') ? { check: s.slice(1) } : s),
+        budget: { max_minutes: minutes.valueAsNumber, max_tokens: tokens.valueAsNumber, max_retries: retries.valueAsNumber } });
+    };
+    show(info.mode + ' · Task contract', form);
+  }
+
+  function report(info, p, id) {
+    const { run, decision, edits } = info;
+    const { assessment } = run;
+    const entries = [note(run.contract.goal), note(decision.reason), note('Allowed · ' + run.contract.scope.join(', ')),
+      note('Protected · ' + (run.contract.protected.join(', ') || 'Project rules')),
+      note('Criteria · ' + run.contract.done_when.map(c => c.check || c).join(' · ')),
+      note('Repairs ' + run.attempts + '/' + run.limits.attempts + ' · Tokens (estimated if unavailable) ' + run.tokens + '/' +
+        run.limits.tokens + ' · Started ' + new Date(run.startedAt).toLocaleString()),
+      note('Changed · ' + run.changes.join(', ')),
+      ...(assessment?.reasons || []).map(note),
+      ...run.results.map(r => h('details', {}, h('summary', { text: r.id + ' · ' + r.status + ' · ' + r.durationMs + ' ms' }),
+        h('pre', { text: [r.command.join(' '), 'Exit ' + r.exitCode, r.summary, r.logPath].join('\n') }))),
+      ...edits.map(change => h('details', {}, h('summary', { text: change.file }),
+        h('strong', { text: 'Before' }), h('pre', { text: change.original ?? '(new file)' }),
+        h('strong', { text: 'After' }), h('pre', { text: change.value }))),
+      h('details', {}, h('summary', { text: 'Run history' }), h('pre', { text: JSON.stringify(run.history, null, 2) }))];
+    if (decision.next === 'human' && !info.busy) entries.push(button('Approve this change and its criteria',
+      () => action(p, id, 'human', { version: run.version }), true));
+    show('Factory report · ' + (assessment?.risk || run.station), ...entries);
+  }
+  async function refresh() {
+    const seq = ++generation;
+    const p = state.project, id = state.chatId;
+    if (!p) { bar.hidden = true; return; }
+    const info = await call('factoryReport', p, id);
+    if (generation !== seq || state.project !== p || state.chatId !== id) return;
+    bar.hidden = !info;
+    if (!info) return;
+    const { run, pending, decision, next } = info;
+    const status = [info.mode, pending || (decision?.ready ? 'Ready' : run?.assessment?.risk || next)].filter(Boolean).join(' · ');
+    const nodes = [h('span', { text: status, title: decision?.reason || status })];
+    if (info.chatId && info.chatId !== id) nodes.push(button('Open task chat', () => openChat(info.chatId)));
+    else {
+      if (!info.busy) nodes.push(button('Task contract', () => edit(info, p, id)));
+      if (run) nodes.push(button(decision.next === 'human' ? 'Review & decide' : 'Report', () => report(info, p, id)));
+      if (info.busy) nodes.push(button('Stop Factory', () => call('factoryStop', p)));
+      else if (!info.queued && ['plan', 'build', 'risk', 'verify', 'review'].includes(next) && !pending && decision?.next) {
+        nodes.push(button('Continue · ' + next, () => action(p, id, next), true));
+      }
+    }
+    if (info.mode === 'Autonomous') nodes.push(button(info.queue ? 'Pause queue' : 'Start queue', async () => {
+      await call('factoryQueue', p, !info.queue); refresh();
+    }));
+    bar.replaceChildren(...nodes);
+  }
+  window.addEventListener('factory-update', () => { refresh(); loadBeads(); });
+  return { refresh, reset() { dialog.close(); bar.hidden = true; generation++; } };
+};
