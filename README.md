@@ -1,6 +1,6 @@
 ## Work in progress
 
-*Target vision for the finished app*
+*Target vision for the finished app + rust migration*
 
 AgentIde is a chat-based desktop IDE for Claude Code and Codex. You describe a task in the chat and follow it on the Board. Each project folder has its own workflows, **Factory Lines**, which you edit as a list or as a graph.
 
