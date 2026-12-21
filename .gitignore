@@ -4,6 +4,8 @@ desktop/dist/
 
 # docs
 *.md
+!README.md
+!README.sv.md
 
 # tests
 desktop/test/
