@@ -1,8 +1,23 @@
 ## Work in progress
 
-*Target vision for the finished app + rust migration*
-
 AgentIde is a chat-based desktop IDE for Claude Code and Codex. You describe a task in the chat and follow it on the Board. Each project folder has its own workflows, **Factory Lines**, which you edit as a list or as a graph.
+
+## Board
+
+![The Board with tasks in the Ready column](docs/images/board.png)
+
+The Board shows a project's tasks in five columns: **Intake**, **Triage**, **In Progress**, **Review** and **Ready**. Each card shows the task ID, title, type, priority and when it was last updated. Use **+ Task** to add a task, search the board, or open a card to continue the work in chat. **Factory** opens the project's Factory Line.
+
+## Factory Line
+
+![The Factory panel with paths, workflow and station list](docs/images/factory-line.png)
+
+The Factory panel sets up how a project's tasks are run. It is saved in `.agentide/factory.json` in the project folder.
+
+- **Project preset** fills in a starting point for the project type.
+- **Paths** map files to risk levels and add the matching checks. Files that no path covers always count as High.
+- **Workflow** sets the run mode, the risk level from which Review runs, and checks and budgets.
+- **Station list** shows the stations in order, from Triage, Plan and Build through Blast radius and Verify to Review, a human decision at High risk, and Ready. **Edit graph** shows the same line as a graph.
 
 ## From idea to Ready
 
