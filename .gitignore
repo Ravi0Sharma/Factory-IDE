@@ -1,3 +1,13 @@
 desktop/node_modules/
 desktop/dist/
 .DS_Store
+
+# docs
+*.md
+
+# tests
+desktop/test/
+desktop/smoke.js
+
+# work in progress
+work/
