@@ -1,6 +1,6 @@
 ## Work in progress
 
-Software-Factory-IDE is a Desktop IDE with Factory Lines and a task Board.
+Factory-IDE is a Desktop IDE with Factory Lines and a task Board.
 
 ## Board
 
