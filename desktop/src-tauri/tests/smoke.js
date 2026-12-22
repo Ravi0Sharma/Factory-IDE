@@ -1,0 +1,55 @@
+window.addEventListener('load', async () => {
+  const finish = error => window.__TAURI__.core.invoke('smoke_result', { error });
+  try {
+    const api = window.agentIde;
+    const check = (v, message) => { if (!v) throw new Error(message); };
+    const call = async (method, ...args) => {
+      const row = await api[method](...args);
+      check(!row?.error, method + ' ' + row?.error);
+      return row;
+    };
+    check(Object.keys(api).length === 47, 'Missing API methods');
+    const [project] = await call('listProjects');
+    const p = project.path;
+    check(project.name === 'Demo åäö', 'Unexpected profile');
+    for (let i = 0; i < 100 && document.querySelector('#title-project')?.textContent !== project.name; i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    check(document.querySelector('#title-project')?.textContent === project.name, 'Project did not render');
+    check((await api.listChats(p + '/unregistered')).error, 'Unregistered folder accepted');
+    check((await call('listAgents')).length === 3, 'Agents');
+    check((await call('listSteps', p)).length === 4, 'Steps');
+    const chat = await call('createChat', p, { stepId: 'plan' });
+    await call('renameChat', p, chat.id, 'Nytt mål');
+    check((await call('getChat', p, chat.id)).title === 'Nytt mål', 'Chat persistence');
+    check((await call('getFactory', p)).config, 'Factory');
+    check((await call('skillReviews', p, 'codex')).drafts.length === 0, 'Skill reviews');
+    await call('saveMemory', p, 'Decision', 'Smoke test', chat.id);
+    check((await call('lake', p, 'list')).items.length === 1, 'Memory');
+    await call('deleteChat', p, chat.id);
+    check((await call('listChats', p)).length === 0, 'Delete');
+    const waitFor = async (label, condition) => {
+      for (let i = 0; i < 120; i++) {
+        const node = condition();
+        if (node) return node;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw new Error(label + ' ' + document.querySelector('#toast').innerText);
+    };
+    const clickText = async (selector, label) => {
+      const button = await waitFor(label, () =>
+        Array.from(document.querySelectorAll(selector)).find(b => b.textContent === label && !b.disabled));
+      button.click();
+    };
+    document.querySelector('#board-factory').click();
+    await clickText('.fx-body button', 'Edit graph');
+    await waitFor('Eight stations', () => document.querySelectorAll('.fx-node').length === 8);
+    await clickText('.fx-dialog button', 'Back to list');
+    await clickText('.fx-body button', 'Simulate');
+    await waitFor('Style risk', () => document.querySelector('.fx-risk[data-risk=low]'));
+    check(!(await call('getFactory', p)).active, 'Simulation activated Factory');
+    await finish(null);
+  } catch (error) {
+    await finish(String(error) + '\n' + error.stack);
+  }
+});

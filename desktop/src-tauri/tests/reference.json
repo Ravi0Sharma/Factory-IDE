@@ -1,0 +1,598 @@
+[
+  {
+    "method": "getSettings",
+    "args": [],
+    "result": {
+      "lastProject": "$ROOT/Projekt Ö",
+      "defaultAgent": "claude",
+      "permissionMode": "acceptEdits",
+      "agentOptions": {
+        "claude": {
+          "model": "",
+          "effort": ""
+        },
+        "codex": {
+          "model": "",
+          "effort": ""
+        },
+        "gemini": {
+          "model": "",
+          "effort": ""
+        }
+      }
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "defaultAgent": "codex"
+      }
+    ],
+    "result": {
+      "lastProject": "$ROOT/Projekt Ö",
+      "defaultAgent": "codex",
+      "permissionMode": "acceptEdits",
+      "agentOptions": {
+        "claude": {
+          "model": "",
+          "effort": ""
+        },
+        "codex": {
+          "model": "",
+          "effort": ""
+        },
+        "gemini": {
+          "model": "",
+          "effort": ""
+        }
+      }
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "permissionMode": "plan"
+      }
+    ],
+    "result": {
+      "lastProject": "$ROOT/Projekt Ö",
+      "defaultAgent": "codex",
+      "permissionMode": "plan",
+      "agentOptions": {
+        "claude": {
+          "model": "",
+          "effort": ""
+        },
+        "codex": {
+          "model": "",
+          "effort": ""
+        },
+        "gemini": {
+          "model": "",
+          "effort": ""
+        }
+      }
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "agentOptions": {
+          "codex": {
+            "model": " gpt-6.2-sol ",
+            "effort": "ultra"
+          }
+        }
+      }
+    ],
+    "result": {
+      "lastProject": "$ROOT/Projekt Ö",
+      "defaultAgent": "codex",
+      "permissionMode": "plan",
+      "agentOptions": {
+        "claude": {
+          "model": "",
+          "effort": ""
+        },
+        "codex": {
+          "model": "gpt-6.2-sol",
+          "effort": "ultra"
+        },
+        "gemini": {
+          "model": "",
+          "effort": ""
+        }
+      }
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "agentOptions": {
+          "codex": {
+            "effort": "low"
+          }
+        }
+      }
+    ],
+    "result": {
+      "lastProject": "$ROOT/Projekt Ö",
+      "defaultAgent": "codex",
+      "permissionMode": "plan",
+      "agentOptions": {
+        "claude": {
+          "model": "",
+          "effort": ""
+        },
+        "codex": {
+          "model": "gpt-6.2-sol",
+          "effort": "low"
+        },
+        "gemini": {
+          "model": "",
+          "effort": ""
+        }
+      }
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "permissionMode": "invalid"
+      }
+    ],
+    "result": {
+      "error": "Unknown permission mode."
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "defaultAgent": "unknown"
+      }
+    ],
+    "result": {
+      "error": "Unknown agent."
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "agentOptions": {
+          "codex": {
+            "model": "--flag"
+          }
+        }
+      }
+    ],
+    "result": {
+      "error": "Invalid model name."
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "agentOptions": {
+          "gemini": {
+            "effort": "high"
+          }
+        }
+      }
+    ],
+    "result": {
+      "error": "This agent does not support that effort level."
+    }
+  },
+  {
+    "method": "saveSettings",
+    "args": [
+      {
+        "lastProject": "/missing"
+      }
+    ],
+    "result": {
+      "error": "This project is not in the list."
+    }
+  },
+  {
+    "method": "listSteps",
+    "args": [
+      "$ROOT/Projekt Ö"
+    ],
+    "result": [
+      {
+        "id": "triage",
+        "name": "Triage",
+        "prompt": "Triage a request, check for duplicates and clarify acceptance criteria in beads using bd.\n\nHow to work:\n1. Read the user's request carefully and look at the code and at `bd list --all --json` so you understand the context.\n2. Check whether a bead already covers the request. If so, update it instead of creating a duplicate.\n3. Otherwise create a new bead with a clear title, a short description of the problem or request, and acceptance criteria as a checklist.\n4. Set the type (bug, feature, task, epic or chore) and priority (P0 to P4), and briefly explain your choice.\n5. If anything is unclear, ask the user before guessing. Prefer one or two concrete questions over many.\n\nDo not change production code in this step. Finish with a short summary: which beads you created or changed (id and title) and what still needs to be clarified.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "plan",
+        "name": "Plan",
+        "prompt": "Break a request into beads with clear dependencies and acceptance criteria.\n\nHow to work:\n1. Start from the bead or request the user points to and read the relevant code.\n2. Break the work into small, self-contained beads that can each be built and reviewed on their own. Larger pieces become an epic with beads under it (parent).\n3. Record dependencies between beads with bd dep add CHILD BLOCKER so the order is clear, and give every bead clear acceptance criteria.\n4. Set type and priority on every new bead and leave the status as open.\n5. Raise risks, open questions and assumptions with the user instead of guessing.\n\nDo not change production code in this step. Finish with the plan as a short list: id, title and what blocks what.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "build",
+        "name": "Build",
+        "prompt": "Implement the selected task from beads in this project.\n\nHow to work:\n1. Pick the bead the user names, or else the highest-priority bead that is not blocked, and read it carefully.\n2. Set the bead's status to in_progress before you start.\n3. Make the smallest change that meets the acceptance criteria. Follow the project's existing style and conventions.\n4. Run the project's tests, lint or build and fix what breaks. Add tests where it makes sense.\n5. Tick off the criteria you met in the bead and write a short note about what was done.\n6. Set the status to closed only when everything is done and verified. If you cannot finish, leave it in_progress and write down what remains.\n\nFinish with a short summary: which files changed, how it was verified, and the bead's new status.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "review",
+        "name": "Review",
+        "prompt": "Review changes against the bead, run tests and record findings in beads using bd.\n\nHow to work:\n1. Read the bead the changes are for and its acceptance criteria.\n2. Go through the changes in the working directory (e.g. `git diff` if the project uses git) and the code they affect.\n3. Check that every criterion is met, and look for bugs, missing tests, security problems and departures from the project's style. Run the tests.\n4. Do not change the code yourself. Write your findings in the bead, and create new beads for larger problems that need fixing.\n\nFinish with a report: approved or not, a prioritized list of findings with file and line, and which beads you created or updated.",
+        "agent": null,
+        "skills": []
+      }
+    ]
+  },
+  {
+    "method": "saveStep",
+    "args": [
+      "$ROOT/Projekt Ö",
+      {
+        "id": "custom",
+        "name": " Tänk ",
+        "agent": "gemini",
+        "prompt": "Åäö",
+        "skills": [
+          "a",
+          "a",
+          "b"
+        ]
+      }
+    ],
+    "result": {
+      "id": "custom",
+      "name": "Tänk",
+      "prompt": "Åäö",
+      "agent": "gemini",
+      "skills": [
+        "a",
+        "b"
+      ]
+    }
+  },
+  {
+    "method": "saveStep",
+    "args": [
+      "$ROOT/Projekt Ö",
+      {
+        "id": "custom",
+        "name": " Test ",
+        "agent": "unknown"
+      }
+    ],
+    "result": {
+      "id": "custom",
+      "name": "Test",
+      "prompt": "",
+      "agent": null,
+      "skills": []
+    }
+  },
+  {
+    "method": "saveStep",
+    "args": [
+      "$ROOT/Projekt Ö",
+      {
+        "id": "../bad",
+        "name": "test"
+      }
+    ],
+    "result": {
+      "error": "Invalid step id."
+    }
+  },
+  {
+    "method": "saveStep",
+    "args": [
+      "$ROOT/Projekt Ö",
+      {
+        "name": "  "
+      }
+    ],
+    "result": {
+      "error": "The step needs a name."
+    }
+  },
+  {
+    "method": "listSteps",
+    "args": [
+      "$ROOT/Projekt Ö"
+    ],
+    "result": [
+      {
+        "id": "triage",
+        "name": "Triage",
+        "prompt": "Triage a request, check for duplicates and clarify acceptance criteria in beads using bd.\n\nHow to work:\n1. Read the user's request carefully and look at the code and at `bd list --all --json` so you understand the context.\n2. Check whether a bead already covers the request. If so, update it instead of creating a duplicate.\n3. Otherwise create a new bead with a clear title, a short description of the problem or request, and acceptance criteria as a checklist.\n4. Set the type (bug, feature, task, epic or chore) and priority (P0 to P4), and briefly explain your choice.\n5. If anything is unclear, ask the user before guessing. Prefer one or two concrete questions over many.\n\nDo not change production code in this step. Finish with a short summary: which beads you created or changed (id and title) and what still needs to be clarified.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "plan",
+        "name": "Plan",
+        "prompt": "Break a request into beads with clear dependencies and acceptance criteria.\n\nHow to work:\n1. Start from the bead or request the user points to and read the relevant code.\n2. Break the work into small, self-contained beads that can each be built and reviewed on their own. Larger pieces become an epic with beads under it (parent).\n3. Record dependencies between beads with bd dep add CHILD BLOCKER so the order is clear, and give every bead clear acceptance criteria.\n4. Set type and priority on every new bead and leave the status as open.\n5. Raise risks, open questions and assumptions with the user instead of guessing.\n\nDo not change production code in this step. Finish with the plan as a short list: id, title and what blocks what.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "build",
+        "name": "Build",
+        "prompt": "Implement the selected task from beads in this project.\n\nHow to work:\n1. Pick the bead the user names, or else the highest-priority bead that is not blocked, and read it carefully.\n2. Set the bead's status to in_progress before you start.\n3. Make the smallest change that meets the acceptance criteria. Follow the project's existing style and conventions.\n4. Run the project's tests, lint or build and fix what breaks. Add tests where it makes sense.\n5. Tick off the criteria you met in the bead and write a short note about what was done.\n6. Set the status to closed only when everything is done and verified. If you cannot finish, leave it in_progress and write down what remains.\n\nFinish with a short summary: which files changed, how it was verified, and the bead's new status.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "review",
+        "name": "Review",
+        "prompt": "Review changes against the bead, run tests and record findings in beads using bd.\n\nHow to work:\n1. Read the bead the changes are for and its acceptance criteria.\n2. Go through the changes in the working directory (e.g. `git diff` if the project uses git) and the code they affect.\n3. Check that every criterion is met, and look for bugs, missing tests, security problems and departures from the project's style. Run the tests.\n4. Do not change the code yourself. Write your findings in the bead, and create new beads for larger problems that need fixing.\n\nFinish with a report: approved or not, a prioritized list of findings with file and line, and which beads you created or updated.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "custom",
+        "name": "Test",
+        "prompt": "",
+        "agent": null,
+        "skills": []
+      }
+    ]
+  },
+  {
+    "method": "deleteStep",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "custom"
+    ],
+    "result": {
+      "ok": true
+    }
+  },
+  {
+    "method": "listSteps",
+    "args": [
+      "$ROOT/Projekt Ö"
+    ],
+    "result": [
+      {
+        "id": "triage",
+        "name": "Triage",
+        "prompt": "Triage a request, check for duplicates and clarify acceptance criteria in beads using bd.\n\nHow to work:\n1. Read the user's request carefully and look at the code and at `bd list --all --json` so you understand the context.\n2. Check whether a bead already covers the request. If so, update it instead of creating a duplicate.\n3. Otherwise create a new bead with a clear title, a short description of the problem or request, and acceptance criteria as a checklist.\n4. Set the type (bug, feature, task, epic or chore) and priority (P0 to P4), and briefly explain your choice.\n5. If anything is unclear, ask the user before guessing. Prefer one or two concrete questions over many.\n\nDo not change production code in this step. Finish with a short summary: which beads you created or changed (id and title) and what still needs to be clarified.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "plan",
+        "name": "Plan",
+        "prompt": "Break a request into beads with clear dependencies and acceptance criteria.\n\nHow to work:\n1. Start from the bead or request the user points to and read the relevant code.\n2. Break the work into small, self-contained beads that can each be built and reviewed on their own. Larger pieces become an epic with beads under it (parent).\n3. Record dependencies between beads with bd dep add CHILD BLOCKER so the order is clear, and give every bead clear acceptance criteria.\n4. Set type and priority on every new bead and leave the status as open.\n5. Raise risks, open questions and assumptions with the user instead of guessing.\n\nDo not change production code in this step. Finish with the plan as a short list: id, title and what blocks what.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "build",
+        "name": "Build",
+        "prompt": "Implement the selected task from beads in this project.\n\nHow to work:\n1. Pick the bead the user names, or else the highest-priority bead that is not blocked, and read it carefully.\n2. Set the bead's status to in_progress before you start.\n3. Make the smallest change that meets the acceptance criteria. Follow the project's existing style and conventions.\n4. Run the project's tests, lint or build and fix what breaks. Add tests where it makes sense.\n5. Tick off the criteria you met in the bead and write a short note about what was done.\n6. Set the status to closed only when everything is done and verified. If you cannot finish, leave it in_progress and write down what remains.\n\nFinish with a short summary: which files changed, how it was verified, and the bead's new status.",
+        "agent": null,
+        "skills": []
+      },
+      {
+        "id": "review",
+        "name": "Review",
+        "prompt": "Review changes against the bead, run tests and record findings in beads using bd.\n\nHow to work:\n1. Read the bead the changes are for and its acceptance criteria.\n2. Go through the changes in the working directory (e.g. `git diff` if the project uses git) and the code they affect.\n3. Check that every criterion is met, and look for bugs, missing tests, security problems and departures from the project's style. Run the tests.\n4. Do not change the code yourself. Write your findings in the bead, and create new beads for larger problems that need fixing.\n\nFinish with a report: approved or not, a prioritized list of findings with file and line, and which beads you created or updated.",
+        "agent": null,
+        "skills": []
+      }
+    ]
+  },
+  {
+    "method": "listChats",
+    "args": [
+      "$ROOT/Projekt Ö"
+    ],
+    "result": []
+  },
+  {
+    "method": "getChat",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "../bad"
+    ],
+    "result": {
+      "error": "Invalid chat id."
+    }
+  },
+  {
+    "method": "listSkills",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex"
+    ],
+    "result": []
+  },
+  {
+    "method": "uploadSkills",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex"
+    ],
+    "result": {
+      "added": [
+        {
+          "id": "test-pa-svenska",
+          "name": "Test på svenska",
+          "description": "Check with npm and [script](test.py)",
+          "hash": "f453c0064693031687609689bdc9d320e0cab894ace3a5e58f4642540f75f5f9",
+          "source": "$ROOT/review.md",
+          "version": "1",
+          "license": "MIT",
+          "enabled": false
+        }
+      ],
+      "notes": [
+        "Review Test på svenska before activation."
+      ]
+    }
+  },
+  {
+    "method": "skillReviews",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex"
+    ],
+    "result": {
+      "drafts": [
+        {
+          "id": "test-pa-svenska",
+          "name": "Test på svenska",
+          "description": "Check with npm and [script](test.py)",
+          "hash": "f453c0064693031687609689bdc9d320e0cab894ace3a5e58f4642540f75f5f9",
+          "source": "$ROOT/review.md",
+          "version": "1",
+          "license": "MIT",
+          "previous": null,
+          "text": "---\nname: Test på svenska\nversion: 1\nlicense: MIT\n---\nCheck with npm and [script](test.py).",
+          "findings": [
+            "Files not bundled · test.py",
+            "Check tools locally · npm"
+          ],
+          "diff": "",
+          "conflict": false
+        }
+      ],
+      "approvals": []
+    }
+  },
+  {
+    "method": "reviewSkill",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex",
+      {
+        "id": "test-pa-svenska",
+        "hash": "f453c0064693031687609689bdc9d320e0cab894ace3a5e58f4642540f75f5f9",
+        "previous": null,
+        "station": "project",
+        "action": "approve",
+        "consent": false
+      }
+    ],
+    "result": {
+      "error": "Review the current changes first."
+    }
+  },
+  {
+    "method": "reviewSkill",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex",
+      {
+        "id": "test-pa-svenska",
+        "hash": "f453c0064693031687609689bdc9d320e0cab894ace3a5e58f4642540f75f5f9",
+        "previous": null,
+        "station": "project",
+        "action": "approve",
+        "consent": true
+      }
+    ],
+    "result": {
+      "ok": true
+    }
+  },
+  {
+    "method": "setSkillEnabled",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex",
+      "test-pa-svenska",
+      false
+    ],
+    "result": {
+      "ok": true,
+      "note": "Removed the line for test-pa-svenska from AGENTS.md"
+    }
+  },
+  {
+    "method": "setSkillEnabled",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex",
+      "test-pa-svenska",
+      true
+    ],
+    "result": {
+      "ok": true,
+      "note": "Added a line for Test på svenska to AGENTS.md"
+    }
+  },
+  {
+    "method": "setSkillEnabled",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "codex",
+      "test-pa-svenska",
+      true
+    ],
+    "result": {
+      "ok": true,
+      "note": "Updated the line for Test på svenska to AGENTS.md"
+    }
+  },
+  {
+    "method": "lake",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "list"
+    ],
+    "result": {
+      "items": [],
+      "experiments": [],
+      "reviews": []
+    }
+  },
+  {
+    "method": "saveMemory",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "Invalid",
+      "text"
+    ],
+    "result": {
+      "error": "Choose a note type and enter 1–20,000 characters."
+    }
+  },
+  {
+    "method": "lake",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "experiment",
+      {}
+    ],
+    "result": {
+      "error": "Enter all experiment labels."
+    }
+  },
+  {
+    "method": "lake",
+    "args": [
+      "$ROOT/Projekt Ö",
+      "pair",
+      {}
+    ],
+    "result": {
+      "error": "Unknown experiment."
+    }
+  }
+]

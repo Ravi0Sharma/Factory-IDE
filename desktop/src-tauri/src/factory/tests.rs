@@ -1,0 +1,697 @@
+use super::*;
+use std::os::unix::fs::{PermissionsExt, symlink};
+fn project() -> tempfile::TempDir {
+    tempfile::tempdir().unwrap()
+}
+fn config(p: &Path) -> Value {
+    config::load(p).unwrap()
+}
+fn file(p: &Path, name: &str, text: &str) {
+    let path = p.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+#[test]
+fn source_risk_routes_and_contract_paths_agree() {
+    let p = project();
+    let templates = config::templates(p.path());
+    let corpus: Value = serde_json::from_str(include_str!("parity.json")).unwrap();
+    let mut mismatches = vec![];
+    for case in arr(&corpus["cases"]) {
+        let c = &templates[s(&case["profile"])];
+        let result = policy::assess(c, arr(&case["changes"]), &Value::Null, None);
+        let route = config::route(c, s(&result["risk"]), result["requiresReview"] == true).unwrap();
+        if result != case["result"] || json!(route) != case["route"] {
+            mismatches.push(json!({"case":case,"actual":result,"route":route}));
+        }
+    }
+    for case in arr(&corpus["writes"]) {
+        let result = policy::can_write(&case["contract"], s(&case["path"]));
+        if json!(result) != case["result"] {
+            mismatches.push(case.clone());
+        }
+    }
+    assert!(
+        mismatches.is_empty(),
+        "{} differences over {} source inputs: {}",
+        mismatches.len(),
+        arr(&corpus["cases"]).len() + arr(&corpus["writes"]).len(),
+        json!(mismatches)
+    );
+}
+#[test]
+fn templates_and_modes_round_trip() {
+    let p = project();
+    let root = p.path();
+    fs::create_dir(root.join("backend")).unwrap();
+    assert_eq!(config(root)["template"], "backend");
+    assert!(!root.join(".agentide").exists());
+    file(root, "desktop/main.js", "throw Error()");
+    let mut c = config(root);
+    assert_eq!(c["cwd"], "desktop");
+    assert_eq!(c["lines"][0]["paths"][0], "desktop/renderer/style.css");
+    for template in config::templates(root).as_object().unwrap().values() {
+        config::validate(template).unwrap();
+    }
+    c["workflow"]["nodes"][2]["x"] = json!(97);
+    c["workflow"]["nodes"][2]["y"] = json!(120);
+    c["workflow"]["nodes"][2]["agent"] = json!("codex");
+    c["workflow"]["nodes"][2]["skills"] = json!(["tdd"]);
+    c["workflow"]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["when"] == "repair")
+        .unwrap()["limit"] = json!(1);
+    for mode in ["Factory", "Assisted", "Autonomous"] {
+        c["mode"] = json!(mode);
+        config::save(root, &c).unwrap();
+        assert_eq!(config(root), c);
+        assert_eq!(
+            config::route(&c, "low", false).unwrap(),
+            ["triage", "plan", "build", "risk", "verify", "ready"]
+        );
+        assert_eq!(
+            &config::route(&c, "high", false).unwrap()[4..],
+            ["verify", "review", "human", "ready"]
+        );
+        assert_eq!(
+            &config::route(&c, "low", true).unwrap()[4..],
+            ["verify", "review", "ready"]
+        );
+    }
+}
+#[test]
+fn invalid_graph_or_check_never_writes_rules() {
+    let p = project();
+    let changes: [fn(&mut Value); 11] = [
+        |c| c["workflow"]["edges"][2]["to"] = json!("ready"),
+        |c| c["workflow"]["edges"][7]["limit"] = json!(0),
+        |c| c["workflow"]["edges"][5]["to"] = json!("ready"),
+        |c| c["workflow"]["edges"][6]["to"] = json!("build"),
+        |c| {
+            c["workflow"]["edges"].as_array_mut().unwrap().pop();
+        },
+        |c| {
+            let duplicate = c["workflow"]["edges"][0].clone();
+            push(&mut c["workflow"]["edges"], duplicate);
+        },
+        |c| c["mode"] = json!("other"),
+        |c| c["lines"][0]["paths"] = json!(["../**"]),
+        |c| c["checks"]["unit"] = json!(["npm", "run", "trick"]),
+        |c| c["checks"]["extra"] = json!(["npm", "run", "-v"]),
+        |c| c["highRequiresHuman"] = json!(false),
+    ];
+    for change in changes {
+        let mut c = config(p.path());
+        change(&mut c);
+        assert!(config::save(p.path(), &c).is_err(), "{c}");
+    }
+    assert!(!p.path().join(".agentide").exists());
+}
+#[test]
+fn link_rules_and_manifests_are_refused() {
+    let p = project();
+    let outside = project();
+    let root = p.path();
+    let c = config(root);
+    symlink(outside.path(), root.join(".agentide")).unwrap();
+    assert!(config::save(root, &c).is_err());
+    assert!(config::load(root).is_err());
+    assert!(inventory::fingerprint(root, &c).is_err());
+    fs::remove_file(root.join(".agentide")).unwrap();
+    fs::create_dir(root.join(".agentide")).unwrap();
+    symlink(
+        outside.path().join("rules"),
+        root.join(".agentide/factory.json"),
+    )
+    .unwrap();
+    assert!(config::save(root, &c).is_err());
+    assert!(config::load(root).is_err());
+    fs::remove_file(root.join(".agentide/factory.json")).unwrap();
+    file(outside.path(), "package.json", "{}");
+    symlink(
+        outside.path().join("package.json"),
+        root.join("package.json"),
+    )
+    .unwrap();
+    assert!(inventory::fingerprint(root, &c).is_err());
+}
+#[test]
+fn inventory_binds_moves_permissions_links_and_script_inputs() {
+    let p = project();
+    let root = p.path();
+    file(root, "old.css", "a");
+    file(root, "same", "a");
+    file(root, "desktop/main.js", "// fixture");
+    file(root, "package.json", "{}");
+    file(root, "desktop/package.json", "{}");
+    let c = config(root);
+    config::save(root, &c).unwrap();
+    let fingerprint = inventory::fingerprint(root, &c).unwrap();
+    let before = inventory::scan(root);
+    assert_eq!(before["incomplete"], false);
+    fs::rename(root.join("old.css"), root.join("new.css")).unwrap();
+    file(root, "same", "b");
+    fs::set_permissions(root.join("same"), fs::Permissions::from_mode(0o700)).unwrap();
+    symlink("/no/existing/secret", root.join("link")).unwrap();
+    let after = inventory::scan(root);
+    let delta = inventory::compare(&before, &after);
+    assert_eq!(
+        delta["changes"],
+        json!(["link", "new.css", "old.css", "same"])
+    );
+    assert_eq!(delta["permissionChanges"], json!(["same"]));
+    assert_eq!(delta["linkChanges"], json!(["link"]));
+    assert_eq!(inventory::fingerprint(root, &c).unwrap(), fingerprint);
+    file(root, ".npmrc", "example=true");
+    assert_ne!(inventory::fingerprint(root, &c).unwrap(), fingerprint);
+}
+#[test]
+fn git_index_only_edits_change_version() {
+    let p = project();
+    let root = p.path();
+    let git = |args: &[&str]| {
+        let status = crate::chat::command("git")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            status.status.success(),
+            "{}",
+            String::from_utf8_lossy(&status.stderr)
+        );
+    };
+    git(&["init", "-q"]);
+    file(root, "file.txt", "a");
+    git(&["add", "file.txt"]);
+    let before = inventory::scan(root);
+    file(root, "file.txt", "b");
+    git(&["add", "file.txt"]);
+    file(root, "file.txt", "a");
+    let after = inventory::scan(root);
+    assert_eq!(before["filesVersion"], after["filesVersion"]);
+    assert_ne!(before["version"], after["version"]);
+    assert_eq!(
+        inventory::compare(&before, &after)["changes"],
+        json!(["file.txt"])
+    );
+}
+#[test]
+fn validate_all_edits_before_writes_and_graph_is_advisory() {
+    let p = project();
+    let root = p.path();
+    let other = project();
+    file(root, "src/base.js", "one");
+    file(root, "tests/example.test.js", "require('../src/base')");
+    symlink(other.path(), root.join("linked")).unwrap();
+    let contract = json!({"scope":["**"],"protected":["private/**"]});
+    let proposal = |edits| format!("Proposal\n```json\n{}\n```", json!({"edits":edits}));
+    let first = json!({"path":"src/base.js","before":"one","after":"two"});
+    for path in ["private/file", "linked/file", "../stay"] {
+        let reply = proposal(json!([first,{"path":path,"before":"","after":"new"}]));
+        assert!(edits::apply(root, &contract, &reply).is_err());
+        assert_eq!(fs::read_to_string(root.join("src/base.js")).unwrap(), "one");
+    }
+    edits::apply(
+        root,
+        &contract,
+        &proposal(json!([first,{"path":"src/base.js","before":"two","after":"three"}])),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("src/base.js")).unwrap(),
+        "three"
+    );
+    let snapshot = inventory::scan(root);
+    let graph = graph::neighbors(root, &snapshot, &json!(["src/base.js"]));
+    assert_eq!(graph["tests"], json!(["tests/example.test.js"]));
+    assert_eq!(
+        graph["edges"],
+        json!([{"from":"tests/example.test.js","to":"src/base.js"}])
+    );
+}
+fn prepared(p: &Path, mode: &str, risk: &str, criteria: Value) -> (Value, Value, Value) {
+    let mut c = config(p);
+    c["mode"] = json!(mode);
+    let contract = json!({"scope":["**"],"protected":[],"done_when":criteria});
+    let mut r = run::new(&contract, &c).unwrap();
+    run::begin_build(&mut r, &c, false, true).unwrap();
+    let file = if risk == "high" {
+        "main.js"
+    } else {
+        "renderer/style.css"
+    };
+    file_fixture(p, file);
+    let snapshot = inventory::scan(p);
+    let fingerprint = inventory::fingerprint(p, &c).unwrap();
+    let changes = json!([file]);
+    let a = policy::assess(&c, arr(&changes), &Value::Null, Some(&contract));
+    run::finish_build(
+        &mut r,
+        true,
+        &changes,
+        &snapshot["version"],
+        &json!(fingerprint),
+        a,
+    );
+    let evidence = json!({"version":snapshot["version"],"fingerprint":fingerprint,"plan":false});
+    (c, r, evidence)
+}
+fn file_fixture(p: &Path, name: &str) {
+    file(p, name, "// fixture");
+}
+fn pass(r: &mut Value, evidence: &Value) {
+    r["results"]=json!(arr(&r["assessment"]["checks"]).iter().map(|id|json!({"id":id,"status":"passed","exitCode":0,"version":evidence["version"],"fingerprint":evidence["fingerprint"]})).collect::<Vec<_>>());
+}
+#[test]
+fn assisted_needs_risk_review_and_human_for_exact_evidence() {
+    let p = project();
+    let (_, mut r, mut e) = prepared(p.path(), "Assisted", "high", json!([{"check":"unit"}]));
+    assert_eq!(run::gate(&r, &e)["next"], "risk");
+    run::accept_risk(&mut r);
+    assert_eq!(run::gate(&r, &e)["next"], "verify");
+    pass(&mut r, &e);
+    assert_eq!(run::gate(&r, &e)["next"], "review");
+    run::review(&mut r, &e, "Reviewed\n[[approved]]").unwrap();
+    assert_eq!(run::gate(&r, &e)["next"], "human");
+    let original = e.clone();
+    e["version"] = json!("changed");
+    assert!(run::approve(&mut r, &e).is_err());
+    run::approve(&mut r, &original).unwrap();
+    assert_eq!(run::gate(&r, &original)["next"], "ready");
+    assert_eq!(run::gate(&r, &e)["next"], "paused");
+}
+#[test]
+fn green_checks_do_not_satisfy_human_evidence_or_stale_files() {
+    let p = project();
+    let (_, mut r, e) = prepared(
+        p.path(),
+        "Factory",
+        "low",
+        json!(["Look at rendering",{"check":"unit"}]),
+    );
+    pass(&mut r, &e);
+    assert_eq!(
+        run::gate(&r, &e)["reason"],
+        "Confirm acceptance criteria: Look at rendering"
+    );
+    run::approve(&mut r, &e).unwrap();
+    assert_eq!(run::gate(&r, &e)["ready"], true);
+    let mut plan = e.clone();
+    plan["plan"] = json!(true);
+    assert_eq!(run::gate(&r, &plan)["ready"], false);
+    r["assessment"]["violations"] = json!(["protected"]);
+    assert_eq!(run::gate(&r, &e)["ready"], false);
+}
+#[test]
+fn repairs_are_bounded_and_contract_updates_preserve_accounting() {
+    let p = project();
+    let (c, mut r, e) = prepared(p.path(), "Factory", "high", json!([{"check":"unit"}]));
+    pass(&mut r, &e);
+    run::review(&mut r, &e, "First failure").unwrap();
+    run::begin_build(&mut r, &c, false, true).unwrap();
+    let changes = r["changes"].clone();
+    let a = r["assessment"].clone();
+    run::finish_build(&mut r, true, &changes, &e["version"], &e["fingerprint"], a);
+    pass(&mut r, &e);
+    run::review(&mut r, &e, "First failure").unwrap();
+    assert!(s(&run::gate(&r, &e)["reason"]).contains("Repeated failure"));
+    assert!(run::begin_build(&mut r, &c, false, true).is_err());
+    let started = r["startedAt"].clone();
+    r["tokens"] = json!(20);
+    run::renew(&mut r, &json!({"budget":{"max_tokens":20}}), &c).unwrap();
+    assert_eq!(r["startedAt"], started);
+    assert_eq!(r["tokens"], 20);
+    assert_eq!(r["attempts"], 1);
+    assert_eq!(arr(&r["errors"]).len(), 2);
+    assert_eq!(run::gate(&r, &e)["reason"], "Task token budget exhausted.");
+}
+#[test]
+fn queue_skips_unapproved_or_blocked_rows() {
+    let q = json!({"mode":"Autonomous","active":true,"tokens":0,"maxTokens":10,"startedAt":now(),"maxMinutes":1});
+    let tasks = json!([{"approved":false},{"approved":true,"blockedBy":["dep"]},{"approved":true,"archived":true},{"approved":true,"column":"working"},{"approved":true,"column":"triage","id":"eligible"}]);
+    assert_eq!(run::next_task(&q, arr(&tasks)).unwrap()["id"], "eligible");
+    for (k, v) in [
+        ("mode", json!("Factory")),
+        ("paused", json!(true)),
+        ("plan", json!(true)),
+        ("tokens", json!(10)),
+        ("environmentError", json!(true)),
+    ] {
+        let mut q = q.clone();
+        q[k] = v;
+        assert!(run::next_task(&q, arr(&tasks)).is_none());
+    }
+}
+
+#[test]
+fn copied_npm_checks_bind_results_and_redact_repeated_failures() {
+    let p = project();
+    let settings = project();
+    let root = p.path();
+    let core = Core::new(settings.path().into());
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"node test.js"}}"#,
+    );
+    file(
+        root,
+        "test.js",
+        "require('node:fs').writeFileSync('made-by-check', 'fixture')",
+    );
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    let cancel = Cancellation::default();
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &settings.path().join("logs"),
+        &cancel,
+        &e,
+    )
+    .unwrap();
+    assert_eq!(r["results"][0]["status"], "passed", "{}", r["results"]);
+    assert_eq!(r["results"][0]["version"], e["version"]);
+    assert_eq!(r["results"][0]["fingerprint"], e["fingerprint"]);
+    assert_eq!(run::gate(&r, &e)["ready"], true);
+    assert!(!root.join("made-by-check").exists());
+    file(
+        root,
+        "test.js",
+        "console.error('not ok: password=sentinel_secret 17ms'); process.exit(1);",
+    );
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &settings.path().join("logs"),
+        &cancel,
+        &e,
+    )
+    .unwrap();
+    assert_eq!(r["results"][0]["status"], "failed", "{}", r["results"]);
+    assert!(!s(&r["feedback"]).contains("sentinel_secret"));
+    assert!(s(&r["feedback"]).contains("[redacted]"));
+    assert!(!s(&r["results"][0]["errorKey"]).contains("17ms"));
+}
+#[test]
+fn verification_distinguishes_timeout_stop_missing_scripts_and_unsafe_copy() {
+    let p = project();
+    let settings = project();
+    let root = p.path();
+    let core = Core::new(settings.path().into());
+    let cancel = Cancellation::default();
+    let logs = settings.path().join("logs");
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"node test.js"}}"#,
+    );
+    file(root, "test.js", "setInterval(()=>{},1000)");
+    let (mut c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    c["timeoutSeconds"] = json!(1);
+    let fingerprint = inventory::fingerprint(root, &c).unwrap();
+    let mut e = e;
+    e["fingerprint"] = json!(fingerprint);
+    r["fingerprint"] = e["fingerprint"].clone();
+    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    assert_eq!(r["results"][0]["status"], "timeout", "{}", r["results"]);
+    assert!(r["repairFrom"].is_null());
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    cancel.stop();
+    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    assert_eq!(r["results"][0]["status"], "aborted");
+    cancel.flag.store(false, Ordering::Release);
+    file(root, "package.json", r#"{"scripts":{}}"#);
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    assert_eq!(r["results"][0]["status"], "missing");
+    symlink(settings.path(), root.join("outside")).unwrap();
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    assert_eq!(r["results"][0]["status"], "environment");
+    assert!(s(&r["results"][0]["summary"]).contains("Unsafe verification link"));
+}
+#[test]
+fn activation_requires_local_confirmation_and_reapproval_after_script_changes() {
+    struct Approve;
+    impl crate::Desktop for Approve {
+        fn confirm(&self, title: &str, detail: &str) -> bool {
+            assert_eq!(title, "Approve Factory checks locally?");
+            assert!(detail.contains("test = node -v"));
+            true
+        }
+    }
+    let p = project();
+    let profile = project();
+    let root = p.path();
+    let project = root.to_str().unwrap();
+    file(root, "package.json", r#"{"scripts":{"test":"node -v"}}"#);
+    let c = config(root);
+    let core = Core::new(profile.path().join("decline"));
+    assert!(
+        configure(&core, project, &c, true)
+            .unwrap_err()
+            .to_string()
+            .contains("cancelled")
+    );
+    assert!(!current(&core, project));
+    assert_eq!(config(root), c);
+    let core = Core::with_desktop(profile.path().join("allow"), Arc::new(Approve));
+    assert_eq!(configure(&core, project, &c, true).unwrap()["active"], true);
+    assert!(current(&core, project));
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"node --version"}}"#,
+    );
+    assert_eq!(get(&core, project).unwrap()["active"], false);
+    assert!(live(&core, project, &approval(&core, project).unwrap()).is_err());
+}
+
+#[test]
+fn existing_source_approval_and_snapshot_fingerprints_are_compatible() {
+    let p = project();
+    let root = p.path();
+    for (name, text) in [("package.json", "{}"), ("sample.txt", "hello")] {
+        file(root, name, text);
+        fs::set_permissions(root.join(name), fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let snapshot = inventory::scan(root);
+    assert_eq!(
+        snapshot["filesVersion"],
+        "6b52bde0f1bb29cffe0783b6566b1c722acb870428fbddd4d0a9c820d758fd9e"
+    );
+    assert_eq!(
+        snapshot["version"],
+        "f4c224084e77d183aca4ae5cb663e294123a04468d854f0347fc66f50f65bb4c"
+    );
+    assert_eq!(
+        inventory::fingerprint(root, &config(root)).unwrap(),
+        "780f42ceb6969bab1658df7dd1ba1b9a5a2e079039969bcb0b1ed096c58e339b"
+    );
+}
+#[test]
+fn assisted_contract_resumes_versioned_evidence_after_restart() {
+    let p = project();
+    let profile = project();
+    let root = p.path();
+    let project = root.to_str().unwrap();
+    file(root, "package.json", r#"{"scripts":{"test":"node -v"}}"#);
+    let mut c = config(root);
+    c["mode"] = json!("Assisted");
+    config::save(root, &c).unwrap();
+    let core = Core::new(profile.path().into());
+    let chat = core
+        .store
+        .create_chat(project, &json!({"agent":"codex"}))
+        .unwrap();
+    let approved = json!({"config":c,"fingerprint":inventory::fingerprint(root,&c).unwrap(),"approvedAt":now()});
+    write(
+        &dir(&core, project).unwrap().join("approval.json"),
+        &approved,
+    )
+    .unwrap();
+    let contract = json!({"goal":"Update style","scope":["renderer/**"],"protected":[],"done_when":[{"check":"unit"}]});
+    let id = s(&chat["id"]);
+    execute(&core, project, &chat, "contract", &contract).unwrap();
+    let report = inspect(&core, project, id).unwrap();
+    assert_eq!(report["next"], "plan");
+    assert!(
+        prompt(&core, project, &chat)
+            .unwrap()
+            .contains("Update style")
+    );
+    file(root, "renderer/style.css", "body{}");
+    let e = live(&core, project, &approved).unwrap();
+    let mut t = task(&core, project, &chat).unwrap();
+    run::begin_build(&mut t["run"], &c, false, true).unwrap();
+    let changes = json!(["renderer/style.css"]);
+    let assessment = policy::assess(&c, arr(&changes), &Value::Null, Some(&contract));
+    run::finish_build(
+        &mut t["run"],
+        true,
+        &changes,
+        &e["version"],
+        &e["fingerprint"],
+        assessment,
+    );
+    t["next"] = json!("risk");
+    save(&core, project, &t).unwrap();
+    let core = Core::new(profile.path().into());
+    execute(&core, project, &chat, "risk", &Value::Null).unwrap();
+    assert_eq!(inspect(&core, project, id).unwrap()["next"], "verify");
+    execute(&core, project, &chat, "verify", &Value::Null).unwrap();
+    assert_eq!(inspect(&core, project, id).unwrap()["next"], "human");
+    assert!(execute(&core, project, &chat, "human", &json!({"version":"stale"})).is_err());
+    execute(
+        &core,
+        project,
+        &chat,
+        "human",
+        &json!({"version":e["version"]}),
+    )
+    .unwrap();
+    assert_eq!(
+        inspect(&core, project, id).unwrap()["decision"]["ready"],
+        true
+    );
+    file(root, "renderer/style.css", "body{color:red}");
+    assert_eq!(
+        inspect(&core, project, id).unwrap()["decision"]["ready"],
+        false
+    );
+}
+
+#[test]
+fn agentide_generated_targets_are_skipped_and_npm_package_links_remain_usable() {
+    let p = project();
+    let profile = project();
+    let external = project();
+    let root = p.path();
+    let core = Core::new(profile.path().into());
+    for base in ["desktop/src-tauri", "src-tauri"] {
+        file(
+            root,
+            &format!("{base}/tauri.conf.json"),
+            r#"{"identifier":"dev.agentide.desktop"}"#,
+        );
+        file(root, &format!("{base}/target/build-output"), "generated");
+        symlink(external.path(), root.join(base).join("target/external")).unwrap();
+        file(root, &format!("{base}/src/target/source"), "actual source");
+    }
+    file(root, "another/target/file", "unrelated");
+    file(
+        root,
+        "node_modules/example/tool.js",
+        "module.exports = 'local package'",
+    );
+    fs::create_dir(root.join("node_modules/.bin")).unwrap();
+    symlink("../example/tool.js", root.join("node_modules/.bin/example")).unwrap();
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"node test.js"}}"#,
+    );
+    file(
+        root,
+        "test.js",
+        r#"
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+for (const base of ['desktop/src-tauri', 'src-tauri']) {
+ assert.equal(fs.existsSync(base + '/target'), false);
+ assert.equal(fs.existsSync(base + '/src/target/source'), true);
+}
+assert.equal(require('./node_modules/.bin/example'), 'local package');
+assert.equal(fs.existsSync('another/target/file'), true);
+"#,
+    );
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    let snapshot = inventory::scan(root);
+    assert!(
+        snapshot["files"]
+            .get("desktop/src-tauri/target/build-output")
+            .is_none()
+    );
+    assert!(
+        snapshot["files"]
+            .get("src-tauri/target/build-output")
+            .is_none()
+    );
+    assert!(
+        snapshot["files"]
+            .get("src-tauri/src/target/source")
+            .is_some()
+    );
+    assert!(snapshot["files"].get("another/target/file").is_some());
+    assert!(edits::apply(root,&json!({"scope":["**"],"protected":[]}),"```json\n{\"edits\":[{\"path\":\"src-tauri/target/newfile\",\"before\":\"\",\"after\":\"bad\"}]}\n```").is_err());
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &profile.path().join("logs"),
+        &Cancellation::default(),
+        &e,
+    )
+    .unwrap();
+    assert_eq!(r["results"][0]["status"], "passed", "{}", r["results"]);
+    file(
+        root,
+        "desktop/src-tauri/tauri.conf.json",
+        r#"{"identifier":"com.example.other"}"#,
+    );
+    assert!(
+        inventory::scan(root)["files"]
+            .get("desktop/src-tauri/target/build-output")
+            .is_some()
+    );
+}
+#[test]
+fn stopping_factory_terminates_running_verification_group() {
+    let p = project();
+    let profile = project();
+    let root = p.path();
+    let project = root.to_str().unwrap();
+    let core = Core::new(profile.path().into());
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"node -e 'setInterval(()=>{},1000)'"}}"#,
+    );
+    let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+    let operation = core.factory.acquire(project).unwrap();
+    let cancel = &*operation.cancel;
+    std::thread::scope(|thread| {
+        let work = thread.spawn(|| {
+            run::verify(
+                &core,
+                root,
+                &mut r,
+                &c,
+                &profile.path().join("logs"),
+                cancel,
+                &e,
+            )
+        });
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while cancel.process.lock().is_none() {
+            assert!(
+                std::time::Instant::now() < until,
+                "npm process never started"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        stop_all(&core);
+        work.join().unwrap().unwrap();
+    });
+    assert_eq!(r["results"][0]["status"], "aborted", "{}", r["results"]);
+    assert!(cancel.process.lock().is_none());
+}

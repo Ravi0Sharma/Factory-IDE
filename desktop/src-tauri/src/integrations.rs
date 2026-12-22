@@ -1,0 +1,140 @@
+use crate::{
+    AGENTS, array, chat, memory,
+    store::{Store, read_json, write_json},
+};
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
+use std::{io::Read, path::Path, process::Stdio, thread, time::Duration};
+use wait_timeout::ChildExt;
+
+pub fn run(p: &str, name: &str, args: &[&str], seconds: u64) -> Result<String> {
+    ensure!(chat::binary(name).is_some(), "Install {name} first.");
+    let mut command = chat::command(name);
+    for key in [
+        "BEADS_DIR",
+        "BEADS_DB",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+    ] {
+        command.env_remove(key);
+    }
+    let mut child = command
+        .current_dir(p)
+        .env("BD_NON_INTERACTIVE", "1")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    fn drain(pipe: impl Read + Send + 'static) -> thread::JoinHandle<std::io::Result<Vec<u8>>> {
+        thread::spawn(move || {
+            let mut buf = Vec::new();
+            pipe.take(32 * 1024 * 1024 + 1).read_to_end(&mut buf)?;
+            Ok(buf)
+        })
+    }
+    let out = drain(child.stdout.take().context("Missing stdout.")?);
+    let err = drain(child.stderr.take().context("Missing stderr.")?);
+    let Some(status) = child.wait_timeout(Duration::from_secs(seconds))? else {
+        let _ = child.kill();
+        let _ = child.wait();
+        bail!("{name} timed out.");
+    };
+    let stdout = out.join().ok().context("Missing command output.")??;
+    let stderr = err.join().ok().context("Missing command diagnostics.")??;
+    ensure!(stdout.len() <= 32 * 1024 * 1024, "Too much command output.");
+    if !status.success() {
+        let detail = String::from_utf8_lossy(if stderr.is_empty() { &stdout } else { &stderr });
+        bail!(
+            "{} {} failed. {}",
+            name,
+            args[0],
+            crate::store::cut(detail.trim(), 600)
+        );
+    }
+    Ok(String::from_utf8(stdout)?)
+}
+fn probe(p: &str) -> bool {
+    run(p, "rtk", &["hook", "check", "git status"], 5).is_ok_and(|s| s.trim() == "rtk git status")
+}
+fn hook(p: &str, a: &str, install: bool) -> Result<&'static str> {
+    let (dir, file, event, matcher) = match a {
+        "claude" => (".claude", "settings.local.json", "PreToolUse", "Bash"),
+        "codex" => (".codex", "hooks.json", "PreToolUse", "Bash"),
+        "gemini" => (
+            ".gemini",
+            "settings.json",
+            "BeforeTool",
+            "run_shell_command",
+        ),
+        _ => bail!("Unknown agent."),
+    };
+    let folder = Path::new(p).join(dir);
+    let file = folder.join(file);
+    ensure!(
+        !folder.is_symlink() && !file.is_symlink(),
+        "Cannot modify linked hook files."
+    );
+    let mut settings = read_json(&file)?.unwrap_or(json!({}));
+    ensure!(
+        settings.is_object(),
+        "Invalid settings in {}",
+        file.display()
+    );
+    if settings["hooks"].is_null() {
+        settings["hooks"] = json!({});
+    }
+    ensure!(
+        settings["hooks"].is_object(),
+        "Invalid hooks in {}",
+        file.display()
+    );
+    let list = &mut settings["hooks"][event];
+    if list.is_null() {
+        *list = json!([]);
+    }
+    let list = list
+        .as_array_mut()
+        .with_context(|| format!("Invalid hook list in {}", file.display()))?;
+    let command = format!("rtk hook {a}");
+    if list.iter().any(|e| {
+        e["matcher"] == matcher && array(&e["hooks"]).iter().any(|h| h["command"] == command)
+    }) {
+        return Ok("Configured");
+    }
+    if install {
+        list.push(json!({"matcher":matcher,"hooks":[{"type":"command","command":command}]}));
+        write_json(&file, &settings)?;
+    }
+    Ok("Available")
+}
+pub fn install(p: &str, a: &str) -> Result<()> {
+    ensure!(probe(p), "Install or upgrade rtk first.");
+    hook(p, a, true)?;
+    Ok(())
+}
+pub fn get(store: &Store, p: &str) -> Result<Value> {
+    let mut result = json!({"hooks":{},"rtk":probe(p),"notes":[]});
+    for a in AGENTS {
+        result["hooks"][a] = json!(
+            hook(p, a, false)
+                .map(String::from)
+                .unwrap_or_else(|e| e.to_string())
+        );
+    }
+    if result["rtk"] == true {
+        result["savings"]=run(p,"rtk",&["gain","--project","--format","json"],5).ok()
+        .and_then(|s|serde_json::from_str::<Value>(&s).ok()).map(|v|json!({"commands":v["summary"]["total_commands"],"saved":v["summary"]["total_saved"]})).unwrap_or_default();
+    }
+    match memory::location(store, p, false).and_then(|loc| Ok((memory::notes(&loc.folder)?, loc))) {
+        Ok((notes, loc)) => {
+            result["vault"] = json!(loc.vault);
+            result["folder"] = json!(loc.folder);
+            result["auto"] = json!(loc.auto);
+            result["notes"] = json!(notes);
+        }
+        Err(e) => result["memoryError"] = json!(e.to_string()),
+    }
+    Ok(result)
+}

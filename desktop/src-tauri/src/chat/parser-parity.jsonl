@@ -1,0 +1,34 @@
+{"agent":"claude","line":"{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"c1\"}","expected":[{"kind":"session","id":"c1"}]}
+{"agent":"claude","line":"{\"type\":\"assistant\",\"message\":{\"content\":\"Reading.\"}}","expected":[{"kind":"message","message":{"role":"assistant","text":"Reading."}}]}
+{"agent":"claude","line":"{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"thinking\"},{\"type\":\"text\",\"text\":\"Hi\"},{\"type\":\"tool_use\",\"name\":\"Grep\",\"input\":{\"pattern\":\"word\",\"path\":\"docs\"}},{\"type\":\"tool_use\",\"name\":\"TodoWrite\",\"input\":{\"todos\":[1,2,3]}}]}}","expected":[{"kind":"message","message":{"role":"assistant","text":"Hi"}},{"kind":"message","message":{"role":"tool","text":"Grep: docs i docs","tool":{"name":"Grep","input":"docs i docs"}}},{"kind":"message","message":{"role":"tool","text":"TodoWrite: 3 punkter","tool":{"name":"TodoWrite","input":"3 punkter"}}}]}
+{"agent":"claude","line":"{\"type\":\"user\",\"message\":{\"content\":\"ignored\"}}","expected":[]}
+{"agent":"claude","line":"{\"type\":\"result\",\"session_id\":\"c1\",\"total_cost_usd\":0.0123}","expected":[{"kind":"session","id":"c1"},{"kind":"result","costUsd":0.0123}]}
+{"agent":"claude","line":"{\"type\":\"result\",\"subtype\":\"error_max_turns\"}","expected":[{"kind":"result","isError":true,"text":"The agent exited with an error (error_max_turns)."}]}
+{"agent":"claude","line":"{\"type\":\"result\",\"is_error\":true,\"result\":\"Credit balance is too low\"}","expected":[{"kind":"result","isError":true,"text":"Credit balance is too low"}]}
+{"agent":"claude","line":"{\"type\":\"result\",\"is_error\":true,\"errors\":[\"one\",\"two\"]}","expected":[{"kind":"result","isError":true,"text":"one\ntwo"}]}
+{"agent":"claude","line":"A plain line","expected":[{"kind":"delta","text":"A plain line\n"}]}
+{"agent":"claude","line":" ","expected":[]}
+{"agent":"codex","line":"{\"type\":\"thread.started\",\"thread_id\":\"t1\"}","expected":[{"kind":"session","id":"t1"}]}
+{"agent":"codex","line":"{\"msg\":{\"type\":\"session_configured\",\"session_id\":\"t2\"}}","expected":[{"kind":"session","id":"t2"}]}
+{"agent":"codex","line":"{\"type\":\"item.started\",\"item\":{\"type\":\"command_execution\",\"command\":\"git status\"}}","expected":[{"kind":"message","message":{"role":"tool","text":"Run: git status","tool":{"name":"Command","input":"git status"}}}]}
+{"agent":"codex","line":"{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\",\"command\":\"git status\"}}","expected":[]}
+{"agent":"codex","line":"{\"type\":\"item.completed\",\"item\":{\"type\":\"file_change\",\"changes\":[{\"kind\":\"update\",\"path\":\"src.rs\"},{\"path\":\"other\"}]}}","expected":[{"kind":"message","message":{"role":"tool","text":"Files: update src.rs, update other","tool":{"name":"File change","input":"update src.rs, update other"}}}]}
+{"agent":"codex","line":"{\"type\":\"item.started\",\"item\":{\"type\":\"mcp_tool_call\",\"server\":\"mock\",\"tool\":\"search\",\"arguments\":{\"query\":\"docs\"}}}","expected":[{"kind":"message","message":{"role":"tool","text":"mock.search: docs","tool":{"name":"mock.search","input":"docs"}}}]}
+{"agent":"codex","line":"{\"type\":\"item.started\",\"item\":{\"type\":\"web_search\",\"query\":\"test\"}}","expected":[{"kind":"message","message":{"role":"tool","text":"Web search: test","tool":{"name":"Web search","input":"test"}}}]}
+{"agent":"codex","line":"{\"type\":\"item.completed\",\"item\":{\"type\":\"reasoning\",\"text\":\"ignored\"}}","expected":[]}
+{"agent":"codex","line":"{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done.\"}}","expected":[{"kind":"message","message":{"role":"assistant","text":"Done."}}]}
+{"agent":"codex","line":"{\"msg\":{\"type\":\"agent_message\",\"message\":\"Legacy\"}}","expected":[{"kind":"message","message":{"role":"assistant","text":"Legacy"}}]}
+{"agent":"codex","line":"{\"type\":\"item.completed\",\"item\":{\"type\":\"error\",\"message\":\"item error\"}}","expected":[{"kind":"error","text":"item error"}]}
+{"agent":"codex","line":"{\"type\":\"turn.failed\",\"error\":{\"message\":\"failure\"}}","expected":[{"kind":"error","text":"failure"}]}
+{"agent":"codex","line":"{\"type\":\"error\",\"error\":{\"message\":\"another failure\"}}","expected":[{"kind":"error","text":"another failure"}]}
+{"agent":"codex","line":"{\"type\":\"turn.completed\",\"usage\":{\"total_tokens\":1020}}","expected":[{"kind":"result"}]}
+{"agent":"codex","line":"{ invalid json","expected":[{"kind":"delta","text":"{ invalid json\n"}]}
+{"agent":"gemini","line":"{\"type\":\"init\",\"session_id\":\"g1\"}","expected":[{"kind":"session","id":"g1"}]}
+{"agent":"gemini","line":"{\"type\":\"message\",\"role\":\"user\",\"content\":\"ignored\"}","expected":[]}
+{"agent":"gemini","line":"{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"Hello \",\"delta\":true}","expected":[{"kind":"delta","text":"Hello "}]}
+{"agent":"gemini","line":"{\"type\":\"message\",\"role\":\"model\",\"content\":[\"world\",{\"text\":\"!\"}],\"delta\":true}","expected":[{"kind":"delta","text":"world!"}]}
+{"agent":"gemini","line":"{\"type\":\"message\",\"text\":\"Done\"}","expected":[{"kind":"message","message":{"role":"assistant","text":"Done"}}]}
+{"agent":"gemini","line":"{\"type\":\"tool_use\",\"tool_name\":\"read_file\",\"parameters\":{\"path\":\"x.md\"}}","expected":[{"kind":"message","message":{"role":"tool","text":"read_file: x.md","tool":{"name":"read_file","input":"x.md"}}}]}
+{"agent":"gemini","line":"{\"type\":\"error\",\"error\":{\"message\":\"failure\"}}","expected":[{"kind":"error","text":"failure"}]}
+{"agent":"gemini","line":"{\"type\":\"result\",\"status\":\"error\",\"error\":{\"message\":\"run failure\"}}","expected":[{"kind":"result","isError":true,"text":"run failure"}]}
+{"agent":"gemini","line":"{\"type\":\"result\",\"status\":\"success\"}","expected":[{"kind":"result"}]}
