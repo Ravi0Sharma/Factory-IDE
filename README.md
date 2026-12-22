@@ -37,3 +37,26 @@ AgentIde is a chat-based desktop IDE for Claude Code and Codex. You describe a t
 - **Assisted** – you approve every station change.
 - **Factory** (default) – you start a task. The app keeps going until it is done or needs your decision.
 - **Autonomous** – the app pulls approved tasks from the queue, within the same permissions and risk requirements.
+
+## Running the app
+
+The desktop app is a Rust executable built with Tauri 2. Run every command from `desktop/`.
+
+| Task | Command |
+|---|---|
+| Start in development | `npm start` |
+| Smoke test with a disposable profile | `npm run smoke` |
+| Build `AgentIde.app` | `npm run pack` (output in `src-tauri/target/release/bundle/macos/`) |
+| Tests | `npm test`, or `npm run test:all` to include formatting and clippy |
+
+The app keeps its data in `~/Library/Application Support/AgentIde Rust`. Set `AGENTIDE_USER_DATA` to use another folder.
+
+### Importing an older profile
+
+Quit the older Electron app, then copy its data into a new profile:
+
+```sh
+npm start -- -- --import-profile "$HOME/Library/Application Support/AgentIde"
+```
+
+The import copies only app data (`ide.json`, steps, chats, Factory, skills, Context Lake and the default memory vault). It leaves out browser caches, project folders and any external Obsidian vault, and never changes the source profile. It stops if the old app is still running or if the new profile already exists. Every JSON file is checked and the copy is moved into place only once it is complete.

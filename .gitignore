@@ -7,10 +7,6 @@ desktop/dist/
 !README.md
 !README.sv.md
 
-# tests
-desktop/test/
-desktop/smoke.js
-
 # work in progress
 work/
 
