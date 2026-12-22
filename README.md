@@ -1,6 +1,6 @@
 ## Work in progress
 
-AgentIde is a desktop IDE for Claude Code and Codex. You give tasks in chat, follow them on the Board and set up each project's workflow as a **Factory Line**.
+Software-Factory-IDE is a Desktop IDE with Factory Lines and a task Board.
 
 ## Board
 
