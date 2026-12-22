@@ -33,7 +33,13 @@ Saved in `.agentide/factory.json` in the project folder.
 - **Context Engineering** pulls in relevant rules, skills and decisions. Handoff is prepared at 40 % and the session switches at 50 %.
 - **Harness Engineering** controls tools, write access and budgets. Repeated failures pause the work.
 - **Graph Engineering** connects the stations. Graphify maps code dependencies and the run graph picks the next step.
-- **tmux** runs the terminal sessions, **Obsidian** stores decisions and lessons in the Context Lake and **rtk** shortens terminal output.
+
+## Tools
+
+- **Beads** – task tracker with dependencies, feeds the Board.
+- **Obsidian** – stores decisions and lessons in the Context Lake.
+- **tmux** – runs the terminal sessions.
+- **rtk** – shortens terminal output.
 
 ## Skills on demand
 
