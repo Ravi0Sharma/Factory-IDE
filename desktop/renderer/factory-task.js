@@ -72,6 +72,10 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
         run.limits.tokens + ' · Started ' + new Date(run.startedAt).toLocaleString()),
       note('Changed · ' + run.changes.join(', ')),
       ...(assessment?.reasons || []).map(note),
+      run.graph ? h('details', {}, h('summary', { text: 'Code graph · ' + run.graph.scanned + ' files' + (run.graph.partial ? ' · partial' : '') }),
+        note('Direct JS/TS imports only. Required checks are unchanged.'),
+        note('Related tests · ' + (run.graph.tests.join(', ') || 'No direct matches')),
+        ...run.graph.edges.map(edge => note(edge.from + ' → ' + edge.to))) : null,
       ...run.results.map(r => h('details', {}, h('summary', { text: r.id + ' · ' + r.status + ' · ' + r.durationMs + ' ms' }),
         h('pre', { text: [r.command.join(' '), 'Exit ' + r.exitCode, r.summary, r.logPath].join('\n') }))),
       ...edits.map(change => h('details', {}, h('summary', { text: change.file }),
@@ -80,7 +84,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
       h('details', {}, h('summary', { text: 'Run history' }), h('pre', { text: JSON.stringify(run.history, null, 2) }))];
     if (decision.next === 'human' && !info.busy) entries.push(button('Approve this change and its criteria',
       () => action(p, id, 'human', { version: run.version }), true));
-    show('Factory report · ' + (assessment?.risk || run.station), ...entries);
+    show('Factory report · ' + (assessment?.risk || run.station), ...entries.filter(Boolean));
   }
   async function refresh() {
     const seq = ++generation;

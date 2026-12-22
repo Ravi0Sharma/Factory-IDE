@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AgentIde</title>
   <link rel="stylesheet" href="style.css">
@@ -46,6 +46,7 @@
         <label class="board-search"><span data-icon="search"></span>
           <input type="search" id="board-query" placeholder="Search board" aria-label="Search board">
         </label>
+        <button class="ghost small" id="board-factory" type="button">Factory</button>
         <button class="icon-button" id="refresh-board" type="button" title="Refresh board" aria-label="Refresh board" data-icon="refresh"></button>
         <button class="primary small" id="add-task" type="button"><span data-icon="plus"></span>Task</button>
       </header>
@@ -220,6 +221,7 @@
   <div class="toast-stack" id="toast" data-testid="toast" role="status" aria-live="polite"></div>
   <div class="context-menu" id="context-menu" hidden></div>
 
+  <script src="tauri.js"></script>
   <script src="markdown.js"></script>
   <script src="board.js"></script>
   <dialog id="factory-dialog" aria-label="Factory task"></dialog>

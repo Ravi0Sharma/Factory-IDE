@@ -6,14 +6,24 @@
   "description": "Chat-first desktop app for coding agents (Claude Code, Codex, Gemini CLI)",
   "main": "main.js",
   "scripts": {
-    "postinstall": "install-electron",
-    "start": "node launch.js .",
-    "test": "node --test test",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder",
-    "smoke": "node launch.js smoke.js"
+    "start": "cargo run --locked --manifest-path src-tauri/Cargo.toml",
+    "test": "npm run test:rust",
+    "pack": "tauri build --bundles app",
+    "dist": "tauri build",
+    "smoke": "npm start -- -- --smoke",
+    "start:electron": "node launch.js .",
+    "smoke:electron": "node launch.js smoke.js",
+    "pack:electron": "electron-builder --dir",
+    "dist:electron": "electron-builder",
+    "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml --all-features",
+    "check:rust": "cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings",
+    "fmt:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "test:electron": "node --test test",
+    "test:all": "npm run test:electron && npm run test:rust",
+    "setup:electron": "install-electron"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
   },

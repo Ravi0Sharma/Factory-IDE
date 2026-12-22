@@ -1,5 +1,5 @@
 /* AgentIde renderer – chat-first, Orca-style shell.
-   Talks to the main process only through window.agentIde (see preload.js). */
+   Talks to the Rust core only through window.agentIde (see tauri.js). */
 (() => {
   'use strict';
 
@@ -1860,6 +1860,7 @@
 
     document.querySelectorAll('.panel-tab').forEach((tab) => tab.addEventListener('click', () => setTab(tab.dataset.tab)));
     $('add-step').addEventListener('click', () => beginEditStep('new'));
+    $('board-factory').onclick = () => { setBoard(false); showPanel('factory'); };
     $('upload-skills').addEventListener('click', uploadSkills);
     bindMemory();
     $('board-init').onclick = initBeads;

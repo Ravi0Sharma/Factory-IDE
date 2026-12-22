@@ -877,3 +877,10 @@ body.no-api { display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr
 #factory-dialog details, #factory-dialog p { margin-block: 10px; overflow-wrap: anywhere; }
 #factory-dialog pre { white-space: pre-wrap; background: var(--card); padding: 10px; }
 #factory-dialog summary { cursor: pointer; }
+#context-meter { padding: 2px 15px 6px; font-size: 12px; color: var(--muted); max-height: 34vh; overflow-y: auto; flex: none; }
+#context-meter summary, .integration summary { cursor: pointer; }
+#context-meter pre, #skill-reviews pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; background: var(--surface); padding: 8px; }
+#context-meter button { margin-top: 6px; }
+#lake .integration, #skill-reviews { overflow-wrap: anywhere; }
+#lake details > *, #skill-reviews details > * { margin-block: 6px; }
+#lake label, #skill-reviews label { display: block; }

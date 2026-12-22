@@ -13,3 +13,6 @@ desktop/smoke.js
 
 # work in progress
 work/
+
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
