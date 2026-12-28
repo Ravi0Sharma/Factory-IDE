@@ -1,0 +1,12 @@
+---
+name: acme-slack-etiquette
+description: How the factory writes in Acme's Slack channels.
+---
+
+# Slack etiquette at Acme
+
+- Reply in the thread, never in the channel.
+- React with :eyes: when you pick something up, and :rocket: when it ships.
+- Mention people only when you need something from them.
+- Keep updates to two lines. Link to the run for details.
+- Never paste stack traces longer than five lines. Attach them to the run instead.
