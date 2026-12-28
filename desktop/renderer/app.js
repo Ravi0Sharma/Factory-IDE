@@ -35,6 +35,7 @@
     trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
     x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    image: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'),
     tool: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
     terminal: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>'),
     file: svg('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>'),
@@ -123,6 +124,8 @@
     provisional: null, // { chatId, text, node } assistant text frozen by a tool call
     draft: { agent: null, stepId: '', beadId: '' },
     drafts: new Map(),
+    attachments: [], // { name, path, url } images saved for the next message
+    attaching: 0,
     editingStep: null, // step id or 'new'
     stepDraft: null,
     expandedBead: null,
@@ -383,6 +386,7 @@
     factoryTask.reset();
     const token = ++state.projectToken;
     switchComposer(path);
+    if (state.project !== path) { state.attachments = []; renderAttachments(); }
     state.project = path;
     if (state.tab === 'factory') window.renderFactory($('panel-factory'), path);
     state.chatId = null;
@@ -537,10 +541,70 @@
     focusComposer();
   }
 
+  // ---------- image attachments ----------
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+  function readAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function addImages(files) {
+    const images = [...files].filter((file) => file && IMAGE_TYPES.includes(file.type));
+    if (!images.length) return false;
+    if (!state.project) { toast('Open a project before attaching images.', 'error'); return true; }
+    const project = state.project;
+    state.attaching += images.length;
+    renderAttachments();
+    try {
+      for (const file of images) {
+        if (file.size > 15 * 1024 * 1024) { toast(`${file.name || 'Image'} is over 15 MB.`, 'error'); continue; }
+        const url = await readAsDataUrl(file);
+        const name = file.name && file.name !== 'image.png' ? file.name : 'screenshot.png';
+        const saved = await call('saveAttachment', project, name, url);
+        if (saved?.path && project === state.project) state.attachments.push({ name: saved.name, path: saved.path, url });
+      }
+    } catch (err) {
+      toast(`Could not attach image: ${err?.message || err}`, 'error');
+    } finally {
+      state.attaching = Math.max(0, state.attaching - images.length);
+      renderAttachments();
+      focusComposer();
+    }
+    return true;
+  }
+
+  function renderAttachments() {
+    const box = $('composer-attachments');
+    box.replaceChildren();
+    state.attachments.forEach((item, index) => {
+      box.append(h('div', { class: 'attachment', title: item.path },
+        h('img', { src: item.url, alt: item.name }),
+        h('button', {
+          type: 'button', class: 'attachment-remove', 'aria-label': `Remove ${item.name}`, title: 'Remove',
+          onclick: () => { state.attachments.splice(index, 1); renderAttachments(); focusComposer(); },
+        }, icon('x'))));
+    });
+    if (state.attaching) box.append(h('div', { class: 'attachment pending', text: 'Saving…' }));
+    box.hidden = !state.attachments.length && !state.attaching;
+  }
+
+  function withAttachments(text, attachments) {
+    if (!attachments.length) return text;
+    const lines = attachments.map((item) => `- ${item.path}`).join('\n');
+    const intro = attachments.length === 1 ? 'Attached image (read this file to view it):' : 'Attached images (read these files to view them):';
+    return `${text || 'See the attached image.'}\n\n${intro}\n${lines}`;
+  }
+
   async function send() {
     const input = $('composer-input');
-    const text = input.value.trim();
-    if (!text) { input.focus(); return; }
+    const typed = input.value.trim();
+    if (state.attaching) { toast('Wait until the images are saved.'); return; }
+    if (!typed && !state.attachments.length) { input.focus(); return; }
     if (!state.project) { await openFolder(); return; }
     if (state.chatId && !state.chat) return;
     if (state.chatId && isRunning(state.chatId)) {
@@ -571,6 +635,10 @@
         state.draft = { agent: pickDefaultAgent(), stepId: '', beadId: '' };
       }
       state.transientErrors.delete(chatId);
+      const attachments = state.attachments;
+      const text = withAttachments(typed, attachments);
+      state.attachments = [];
+      renderAttachments();
       input.value = '';
       autoGrow();
       if (!state.chat) state.chat = { id: chatId, messages: [] };
@@ -585,9 +653,10 @@
       if (!result) {
         state.running.delete(chatId);
         if (state.chatId === chatId) {
-          if (!input.value) { input.value = text; autoGrow(); }
+          if (!input.value) { input.value = typed; autoGrow(); }
+          if (!state.attachments.length) { state.attachments = attachments; renderAttachments(); }
           await refreshOpenChat();
-        } else if (!state.drafts.get(chatId)?.text) state.drafts.set(chatId, { text });
+        } else if (!state.drafts.get(chatId)?.text) state.drafts.set(chatId, { text: typed || text });
         renderChats();
         return;
       }
@@ -1774,6 +1843,36 @@
       autoGrow();
       const toggle = $('auto-build');
       if (toggle && !toggle.disabled) toggle.checked = hasBuildDirective(input.value);
+    });
+    input.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.items || [])]
+        .filter((item) => item.kind === 'file' && IMAGE_TYPES.includes(item.type))
+        .map((item) => item.getAsFile());
+      if (!files.length) return;
+      e.preventDefault();
+      addImages(files);
+    });
+    const composer = $('composer');
+    composer.addEventListener('dragover', (e) => {
+      if (![...(e.dataTransfer?.items || [])].some((item) => item.kind === 'file')) return;
+      e.preventDefault();
+      composer.classList.add('dropping');
+    });
+    composer.addEventListener('dragleave', (e) => {
+      if (!composer.contains(e.relatedTarget)) composer.classList.remove('dropping');
+    });
+    composer.addEventListener('drop', (e) => {
+      composer.classList.remove('dropping');
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      addImages(e.dataTransfer.files).then((added) => {
+        if (!added) toast('Only PNG, JPEG, GIF and WebP images can be attached.', 'error');
+      });
+    });
+    $('attach-image').addEventListener('click', () => $('attach-input').click());
+    $('attach-input').addEventListener('change', (e) => {
+      addImages(e.target.files);
+      e.target.value = '';
     });
     input.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;

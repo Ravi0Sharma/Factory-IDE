@@ -1,3 +1,4 @@
+mod attachments;
 mod beads;
 pub mod chat;
 mod evals;
@@ -312,6 +313,9 @@ impl Core {
                     self.store
                         .update_project(p, json!({"vault":dir.canonicalize()?}))?;
                 }
+            }
+            "saveAttachment" => {
+                return attachments::save(p, first.as_str().unwrap_or_default(), string(args, 1)?);
             }
             "integrations" => return integrations::get(&self.store, p),
             "installHook" => {

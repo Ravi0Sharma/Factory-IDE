@@ -590,6 +590,38 @@ body.right-collapsed .workspace-card { margin-right: 6px; }
   user-select: text;
 }
 #composer-input::placeholder { color: var(--dim); }
+.composer.dropping { border-color: rgb(96 165 250 / .6); background: rgb(96 165 250 / .06); }
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 0; }
+.attachment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--hover-strong);
+}
+.attachment img { width: 100%; height: 100%; object-fit: cover; }
+.attachment.pending { color: var(--muted); font-size: 11px; }
+.attachment-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / .7);
+  color: #fff;
+}
+.attachment-remove svg { width: 12px; height: 12px; }
 .composer-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px 8px 8px; }
 .composer-spacer { flex: 1; }
 .pill-select {

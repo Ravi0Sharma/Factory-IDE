@@ -4,7 +4,7 @@
   const tauri = window.__TAURI__;
   if (!tauri || window.agentIde) return;
   const methods = [
-    'skillReviews', 'reviewSkill', 'lake', 'handoffChat',
+    'skillReviews', 'reviewSkill', 'lake', 'handoffChat', 'saveAttachment',
     'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop',
     'chooseFolder', 'listProjects', 'removeProject', 'getSettings', 'saveSettings',
     'listAgents', 'integrations', 'chooseVault', 'openMemory', 'saveMemory', 'autoMemory', 'installHook',
