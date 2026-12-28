@@ -1,0 +1,104 @@
+schemaVersion: 2
+name: Acme Engineering
+alias: acme-engineering
+description: >-
+  Turns Slack requests and Linear issues into reviewed pull requests
+  for the Acme storefront, payments API and mobile app.
+credentialStrategy: per-factory
+codeForges:
+  - provider: github
+    organization: acme-eng
+repositories:
+  - name: acme-eng/storefront
+    description: Web storefront
+  - name: acme-eng/payments-api
+    description: Payments service in Go
+  - name: acme-eng/mobile-app
+    description: iOS and Android apps
+secrets:
+  - NPM_READ_TOKEN
+  - SENTRY_AUTH_TOKEN
+  - PAYMENTS_SANDBOX_KEY
+mcpServers:
+  - name: sentry
+    url: https://mcp.sentry.example/sse
+  - name: acme-docs
+    url: https://docs.acme.example/mcp
+integrations:
+  slack:
+    threadReplyMode: auto-respond
+    reactions:
+      messageReceived: eyes
+      replyAcknowledged: thumbsup
+      succeeded: rocket
+  linear:
+    team: Engineering
+agentDefaults:
+  harness: agentide
+  model: claude-sonnet-5.5-high
+  host: cloud
+  runner: cloud-linux
+selfImprovement:
+  enabled: true
+  threshold: 3
+  reviewers: team-admins
+  scorers: [pr-quality, tests-run]
+blueprint:
+  start:
+    worker: foreman
+    to:
+      - stage: delivery
+  delivery:
+    worker: foreman
+    inputs: [request, source thread or issue]
+    outputs: [pull request or answer, delivery status]
+    stages:
+      start:
+        to:
+          - stage: triage
+            default: true
+          - stage: implement
+            when: a reviewer has asked for changes
+      triage:
+        worker: triage
+        prompt: prompts/triage.md
+        to:
+          - stage: plan
+            when: the change touches more than one service
+          - stage: implement
+            when: the change is small and well understood
+          - stage: end
+            when: an answer is enough as delivery
+      plan:
+        worker: planner
+        prompt: prompts/plan.md
+        humanGate: plan approval
+        to:
+          - stage: implement
+            when: the plan is approved
+      implement:
+        worker: implementer
+        prompt: prompts/implement.md
+        to:
+          - stage: review
+            default: true
+            when: a pull request is open
+          - stage: end
+            when: the change is documentation only
+      review:
+        worker: reviewer
+        prompt: prompts/review.md
+        to:
+          - stage: implement
+            when: changes are requested
+          - stage: end
+            when: approved
+      end: {}
+    to:
+      - stage: recap
+        when: delivered or blocked
+  recap:
+    worker: foreman
+    to:
+      - stage: end
+  end: {}
