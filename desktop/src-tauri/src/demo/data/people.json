@@ -1,0 +1,52 @@
+{
+ "people": [
+  {
+   "id": "maya",
+   "name": "Maya Chen",
+   "email": "maya.chen@acme.example",
+   "role": "Admin",
+   "initials": "M",
+   "color": "#9352ff"
+  },
+  {
+   "id": "jonas",
+   "name": "Jonas Okafor",
+   "email": "jonas.okafor@acme.example",
+   "role": "Editor",
+   "initials": "J",
+   "color": "#085aff"
+  },
+  {
+   "id": "priya",
+   "name": "Priya Raman",
+   "email": "priya.raman@acme.example",
+   "role": "Editor",
+   "initials": "P",
+   "color": "#e4572e"
+  },
+  {
+   "id": "leo",
+   "name": "Leo Martins",
+   "email": "leo.martins@acme.example",
+   "role": "Factory user",
+   "initials": "L",
+   "color": "#16a34a"
+  },
+  {
+   "id": "sam",
+   "name": "Sam Whitaker",
+   "email": "sam.whitaker@acme.example",
+   "role": "Factory user",
+   "initials": "S",
+   "color": "#db2777"
+  }
+ ],
+ "me": {
+  "id": "maya",
+  "name": "Maya Chen",
+  "email": "maya.chen@acme.example",
+  "role": "Admin",
+  "initials": "M",
+  "color": "#9352ff"
+ }
+}
