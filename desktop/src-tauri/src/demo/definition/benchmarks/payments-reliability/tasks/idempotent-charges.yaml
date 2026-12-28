@@ -1,0 +1,8 @@
+title: Make card charges idempotent
+prompt: >-
+  Retried charge requests sometimes create two charges. Add idempotency keys
+  so a retry never charges twice.
+successCriteria:
+  - Two requests with the same key create one charge.
+  - Keys expire after 24 hours.
+tags: [payments, correctness]
