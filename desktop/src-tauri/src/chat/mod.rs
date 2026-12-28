@@ -138,9 +138,6 @@ fn handoff(core: &Arc<Core>, project: &str, id: &str, summary: Option<&Value>) -
         .cloned()
         .unwrap_or_else(|| json!([]));
     let snapshot = context::handoff(&chat, &sources, &mode, chat["context"].get("status"));
-    if context::tokens(&snapshot.to_string()) > 800 {
-        bail!("Over 800 estimated tokens. Shorten the requirements.");
-    }
     chat["context"]["handoff"] = snapshot;
     chat["context"]["manual"] = json!(true);
     core.store.save_running_chat(project, &mut chat)?;
@@ -328,7 +325,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn oversized_handoff_preserves_session_until_requirements_are_compacted() {
+    fn oversized_handoff_shrinks_instead_of_blocking_the_chat() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::new(dir.path().join("profile"));
         let project = dir.path().join("project");
@@ -341,24 +338,27 @@ mod tests {
             .unwrap();
         let id = string(&chat["id"]).to_owned();
         chat["sessionId"] = json!("existing");
-        chat["messages"] = json!([message("user", &"a".repeat(5000))]);
+        chat["messages"] = json!(
+            (0..40)
+                .map(|n| message("user", &format!("Requirement {n}: {}", "a".repeat(800))))
+                .collect::<Vec<_>>()
+        );
         core.store.save_chat(project, &mut chat).unwrap();
+        handoff(&core, project, &id, None).unwrap();
+        let saved = core.store.get_chat(project, &id).unwrap().unwrap();
+        let snapshot = &saved["context"]["handoff"];
+        assert!(context::tokens(&snapshot.to_string()) <= context::HANDOFF_BUDGET);
+        let requirements = snapshot["requirements"].as_array().unwrap();
         assert!(
-            handoff(&core, project, &id, None)
-                .unwrap_err()
-                .to_string()
-                .contains("800")
+            string(&requirements.last().unwrap()[1]).starts_with("Requirement 39"),
+            "the newest requirement must survive"
         );
-        assert_eq!(
-            core.store.get_chat(project, &id).unwrap().unwrap()["sessionId"],
-            "existing"
-        );
+        assert_eq!(saved["context"]["manual"], true);
         handoff(&core, project, &id, Some(&json!("Current requirement"))).unwrap();
         let saved = core.store.get_chat(project, &id).unwrap().unwrap();
         assert_eq!(
             saved["context"]["handoff"]["requirements"][0][1],
             "Current requirement"
         );
-        assert_eq!(saved["context"]["manual"], true);
     }
 }

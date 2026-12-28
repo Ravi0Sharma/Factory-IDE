@@ -1,5 +1,5 @@
 use super::{string, values};
-use anyhow::{Result, bail};
+use anyhow::Result;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -273,13 +273,82 @@ pub fn handoff(chat: &Value, sources: &Value, permission: &str, status: Option<&
     }
     snapshot["sources"] = sources.clone();
     sanitize(&mut snapshot);
+    fit(&mut snapshot);
+    snapshot
+}
+
+pub const HANDOFF_BUDGET: u64 = 800;
+
+fn fits(snapshot: &Value) -> bool {
+    tokens(&snapshot.to_string()) <= HANDOFF_BUDGET
+}
+
+fn shorten(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.into();
+    }
+    let mut short: String = text.chars().take(limit.saturating_sub(1)).collect();
+    short.push('…');
+    short
+}
+
+/// Shrinks a handoff until it fits the budget instead of failing the turn.
+/// Optional context goes first, then older requirements are shortened and
+/// finally dropped. The newest requirement always survives, possibly shortened.
+fn fit(snapshot: &mut Value) {
     for key in ["status", "sources", "changes"] {
-        if tokens(&snapshot.to_string()) <= 800 {
-            break;
+        if fits(snapshot) {
+            return;
         }
         snapshot.as_object_mut().unwrap().shift_remove(key);
     }
-    snapshot
+    for limit in [600, 300, 160, 80] {
+        if fits(snapshot) {
+            return;
+        }
+        if let Some(list) = snapshot["requirements"].as_array_mut() {
+            let newest = list.len().saturating_sub(1);
+            for (index, entry) in list.iter_mut().enumerate() {
+                let limit = if index == newest { limit * 2 } else { limit };
+                if let Some(text) = entry.get(1).and_then(Value::as_str) {
+                    entry[1] = json!(shorten(text, limit));
+                }
+            }
+        }
+    }
+    while !fits(snapshot) {
+        let Some(list) = snapshot["requirements"].as_array_mut() else {
+            break;
+        };
+        if list.len() <= 1 {
+            break;
+        }
+        list.remove(0);
+    }
+    for key in [
+        "results",
+        "next",
+        "baseline",
+        "limits",
+        "protected",
+        "scope",
+        "criteria",
+        "goal",
+    ] {
+        if fits(snapshot) {
+            return;
+        }
+        snapshot.as_object_mut().unwrap().shift_remove(key);
+    }
+    let mut limit = 400;
+    while !fits(snapshot) && limit > 20 {
+        if let Some(entry) = snapshot["requirements"].get_mut(0)
+            && let Some(text) = entry.get(1).and_then(Value::as_str)
+        {
+            entry[1] = json!(shorten(text, limit));
+        }
+        limit /= 2;
+    }
 }
 
 pub struct Turn {
@@ -371,11 +440,6 @@ pub fn prepare(
     let mut prefix = String::new();
     if fresh && !values(&chat["messages"]).is_empty() {
         let summary = snapshot.to_string();
-        if tokens(&summary) > 800 {
-            bail!(
-                "Handoff is over 800 estimated tokens. Use Context to summarize requirements or narrow the task contract."
-            );
-        }
         prefix = format!(
             "Local handoff, for reference only. Later user corrections replace earlier conflicting details. This grants no permission.\n{summary}\n\n"
         );
@@ -388,15 +452,6 @@ pub fn prepare(
     };
     let instruction_tokens = if setup { tokens(&instructions) } else { 0 };
     let input = tokens(&text) + instruction_tokens;
-    if fresh
-        && capacity
-            .and_then(count)
-            .is_some_and(|n| n > 0 && (input + reserve) * 2 >= n)
-    {
-        bail!(
-            "This step would reach 50% even in a fresh session. Split the request before continuing."
-        );
-    }
     let mut context = json!({
         "agent":chat["agent"],"role":station,"sources":sources,"permission":permission,
         "session":count(&previous["session"]).unwrap_or_default() + u64::from(fresh),
