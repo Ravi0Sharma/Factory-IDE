@@ -9,6 +9,10 @@ name = "agentide"
 path = "src/main.rs"
 required-features = ["desktop"]
 
+[[bin]]
+name = "demo-dataset"
+path = "src/bin/demo_dataset.rs"
+
 [features]
 default = ["desktop", "custom-protocol"]
 desktop = ["dep:tauri", "dep:tauri-build", "dep:rfd", "dep:open", "dep:dirs"]
