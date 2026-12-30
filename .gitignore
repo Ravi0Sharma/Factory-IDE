@@ -13,5 +13,10 @@ work/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 
-# demo factory definition files ship as data
+# built from factory-demo
+desktop/renderer/factory-demo/
+factory-demo/node_modules/
+factory-demo/dist/
+factory-demo/src/data/dataset.json
 !desktop/src-tauri/src/demo/definition/**
+factory-demo/src/data/dataset.json.tmp
