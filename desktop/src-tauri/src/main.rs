@@ -48,13 +48,31 @@ impl Desktop for Native {
     }
 }
 
-fn local(url: &tauri::Url) -> bool {
+fn app_origin(url: &tauri::Url) -> bool {
     let origin = if cfg!(windows) {
         url.scheme() == "http" && url.host_str() == Some("tauri.localhost")
     } else {
         url.scheme() == "tauri" && url.host_str() == Some("localhost")
     };
-    origin && url.port().is_none() && matches!(url.path(), "" | "/" | "/index.html")
+    origin && url.port().is_none()
+}
+fn local(url: &tauri::Url) -> bool {
+    app_origin(url) && matches!(url.path(), "" | "/" | "/index.html")
+}
+// The view-only factory demo, built into renderer/factory-demo. It may only read demo data.
+const DEMO_PAGE: &str = "/factory-demo/index.html";
+fn demo_page(url: &tauri::Url) -> bool {
+    app_origin(url) && url.path() == DEMO_PAGE
+}
+fn navigable(url: &tauri::Url) -> bool {
+    local(url) || demo_page(url)
+}
+#[tauri::command]
+fn demo(window: tauri::WebviewWindow, method: String) -> Result<Value, String> {
+    if window.label() != "main" || !window.url().is_ok_and(|url| demo_page(&url)) {
+        return Err("Request denied.".into());
+    }
+    agentide::demo::dispatch(&method).map_err(|e| e.to_string())
 }
 #[tauri::command]
 async fn ide(
@@ -188,7 +206,7 @@ fn main() -> Result<()> {
         .manage(Smoke(smoke))
         .menu(menu)
         .on_menu_event(menu_action)
-        .invoke_handler(tauri::generate_handler![ide, smoke_result])
+        .invoke_handler(tauri::generate_handler![ide, demo, smoke_result])
         .setup(move |app| {
             let core = Core::with_desktop(dir.clone(), Arc::new(Native(app.handle().clone())));
             if smoke {
@@ -206,7 +224,7 @@ fn main() -> Result<()> {
             app.manage(core);
             let config = &app.config().app.windows[0];
             let mut builder = WebviewWindowBuilder::from_config(app, config)?
-                .on_navigation(local)
+                .on_navigation(navigable)
                 .on_new_window(|url, _| {
                     if url.scheme() == "https" {
                         let _ = open::that_detached(url.as_str());
