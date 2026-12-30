@@ -6,7 +6,7 @@ import { SourceMark } from '@/components/run'
 import { factory } from '@/data/factory'
 import { cn } from '@/lib/cn'
 
-const handle = `@${factory.handle}` // "@@acme-engineering", as in the original
+const handle = `@${factory.handle}` // "@@agentide", as in the original
 
 export function AppHelp({ className, label = 'How to reach this factory from your apps' }: { className?: string; label?: string }) {
   const groups = [

@@ -1,6 +1,6 @@
-# Acme Engineering factory
+# AgentIde factory
 
-This repository defines the Acme Engineering factory: the agents that do the work, the automations that start it,
+This repository defines the AgentIde factory: the agents that do the work, the automations that start it,
 the scorers that judge it and the blueprint that moves it from request to pull request.
 
 ## Layout

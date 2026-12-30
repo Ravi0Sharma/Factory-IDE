@@ -6,7 +6,7 @@ import { SourceMark } from '@/components/run'
 import { Tip } from '@/components/ui'
 import { factory } from '@/data/factory'
 
-const handle = `@${factory.handle}` // "@@acme-engineering"
+const handle = `@${factory.handle}` // "@@agentide"
 
 const groups = [
   { source: 'slack' as const, title: 'Slack', lines: [`Mention ${handle} in a channel or thread the app has joined.`] },

@@ -51,7 +51,7 @@ export function PageHeader({ crumbs, actions, className }: { crumbs: Crumb[]; ac
 }
 
 /**
- * Standard page: header + scrollable content. Factory pages get "Acme Engineering ›" as the first crumb automatically
+ * Standard page: header + scrollable content. Factory pages get "AgentIde ›" as the first crumb automatically
  * when `factoryCrumb` is true (default).
  */
 export function Page({ title, crumbs, actions, suggestions, children, factoryCrumb = true, scroll = true, className, headerClassName }: {

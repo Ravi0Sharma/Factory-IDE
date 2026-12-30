@@ -37,7 +37,7 @@ const factoryItems: Item[] = [
   { label: 'Self-improvement', to: paths.selfImprovement, icon: <Sparkles />, badge: 2, match: '/self-improvement|/review' },
   { label: 'Benchmarks', to: paths.benchmarks, icon: <FlaskConical /> },
   { label: 'Factory definition', to: paths.definition, icon: <FileCode2 /> },
-  { label: 'Factory settings', to: paths.factorySettings(), icon: <Settings2 />, match: '/factory/acme-engineering/settings' },
+  { label: 'Factory settings', to: paths.factorySettings(), icon: <Settings2 />, match: '/factory/agentide/settings' },
 ]
 const homeItems: Item[] = [
   { label: 'Inbox', to: paths.home, icon: <Inbox />, match: '/home' },
@@ -64,7 +64,7 @@ const team: Item[] = [
 function NavItem({ item }: { item: Item }) {
   const { pathname } = useLocation()
   const base = item.to.split('?')[0]
-  const active = item.match ? new RegExp(item.match.split('|').map((m) => `^${m.startsWith('/') && !m.startsWith('/factory') && !m.startsWith('/home') && !m.startsWith('/runs') ? `/factory/acme-engineering${m}` : m}`).join('|')).test(pathname) && !(item.match === '/runs' && pathname === '/runs/new') : pathname === base || pathname.startsWith(base + '/')
+  const active = item.match ? new RegExp(item.match.split('|').map((m) => `^${m.startsWith('/') && !m.startsWith('/factory') && !m.startsWith('/home') && !m.startsWith('/runs') ? `/factory/agentide${m}` : m}`).join('|')).test(pathname) && !(item.match === '/runs' && pathname === '/runs/new') : pathname === base || pathname.startsWith(base + '/')
   return (
     <NavLink to={item.to} className={cn('flex h-9 items-center gap-1.5 rounded px-2 py-1.5 text-sm [&_svg]:size-4', active ? 'bg-rail font-medium text-fg' : 'text-fg-3 hover:bg-rail hover:text-fg')}>
       {item.icon}<span className="min-w-0 flex-1 truncate">{item.label}</span>

@@ -1,6 +1,6 @@
 # Factory demo
 
-A view-only demo factory for AgentIde. The fictional company Acme Engineering lets agents take requests from Slack and Linear all the way to a reviewed pull request. Navigation, search, filters, tabs, zoom and themes work. Anything that would change data is turned off.
+A view-only demo factory for AgentIde. The fictional company AgentIde lets agents take requests from Slack and Linear all the way to a reviewed pull request. Navigation, search, filters, tabs, zoom and themes work. Anything that would change data is turned off.
 
 ## Where the data comes from
 

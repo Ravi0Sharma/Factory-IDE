@@ -1,6 +1,6 @@
 schemaVersion: 2
-name: Acme Engineering
-alias: acme-engineering
+name: AgentIde
+alias: agentide
 description: >-
   Turns Slack requests and Linear issues into reviewed pull requests
   for the Acme storefront, payments API and mobile app.
