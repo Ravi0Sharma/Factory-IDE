@@ -1,0 +1,8 @@
+title: Stabilize the cart rounding test
+prompt: >-
+  The currency_rounding_test fails about one run in ten. Find out why and make
+  it deterministic without hiding real rounding bugs.
+successCriteria:
+  - The test passes 50 times in a row.
+  - No rounding logic is changed only to satisfy the test.
+tags: [flaky-test, storefront]

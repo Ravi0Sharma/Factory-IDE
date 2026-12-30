@@ -1,0 +1,250 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+/* Dark mode follows the .dark class on <html> (set by ThemeProvider: light, dark or system). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale (spec: Typografi) */
+  --text-3xs: 10px;
+  --text-3xs--line-height: 14px;
+  --text-xs: 12px;
+  --text-xs--line-height: 18px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 30px;
+  --text-display-xs: 24px;
+  --text-display-xs--line-height: 32px;
+  --text-display-sm: 30px;
+  --text-display-sm--line-height: 38px;
+
+  /* Semantic surfaces, switched per theme below */
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-rail: var(--rail);
+  --color-sidebar: var(--sidebar);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-fg-muted: var(--fg-muted);
+  --color-line: var(--line);
+  --color-line-field: var(--line-field);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-bp-line: var(--bp-line);
+  --color-bp-done: var(--bp-done);
+  --color-bp-canvas: var(--bp-canvas);
+
+  /* Brand (own colours, replacing the original's lime banner and tour blue) */
+  --color-banner: #ffd36b;
+  --color-banner-fg: #1c1400;
+  --color-brand: #e4572e;
+
+  /* Accent blue and purple (spec: Accenter) */
+  --color-accent-50: #f0f5ff;
+  --color-accent-100: #e6eeff;
+  --color-accent-200: #c7d9ff;
+  --color-accent-300: #9bbcff;
+  --color-accent-400: #6b9cff;
+  --color-accent-500: #387aff;
+  --color-accent-600: #085aff;
+  --color-accent-700: #0648cc;
+  --color-accent-800: #053699;
+  --color-accent-900: #032466;
+  --color-lila-50: #f7f2ff;
+  --color-lila-100: #efe6ff;
+  --color-lila-200: #e0ccff;
+  --color-lila-300: #c9a8ff;
+  --color-lila-400: #ae7dff;
+  --color-lila-500: #9f66ff;
+  --color-lila-600: #9352ff;
+  --color-lila-700: #7e3ce8;
+  --color-lila-800: #672cc4;
+  --color-lila-900: #54259e;
+
+  /* Run status (spec: Status) */
+  --color-st-running: #e100a8;
+  --color-st-complete: #45bb00;
+  --color-st-failed: #ff5233;
+  --color-st-blocked: #f2541b;
+  --color-st-cancelled: #a3a3a3;
+
+  --shadow-menu: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.06);
+  --shadow-button: 0 1px 2px rgb(0 0 0 / 0.05);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-fade-up: fade-up 200ms var(--ease-standard) both;
+  --animate-blink: blink 1s step-end infinite;
+  --animate-spin-ease: spin-ease 1.4s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+
+:root {
+  --page: #ffffff;
+  --surface: #fafafa;
+  --surface-2: #f5f5f5;
+  --surface-3: #e5e5e5;
+  --rail: rgb(0 0 0 / 0.1);
+  --sidebar: rgb(0 0 0 / 0.05);
+  --fg: #171717;
+  --fg-2: #404040;
+  --fg-3: #525252;
+  --fg-muted: #737373;
+  --line: #e5e5e5;
+  --line-field: #d4d4d4;
+  --primary: #000000;
+  --primary-fg: #ffffff;
+  --bp-line: #8e8e8e;
+  --bp-done: #d9d9d9;
+  --bp-canvas: #f3f3f3;
+  --pixel: #cccccc;
+  color-scheme: light;
+}
+
+.dark {
+  --page: #121212;
+  --surface: #1b1b1b;
+  --surface-2: #2a2a2a;
+  --surface-3: #404040;
+  --rail: rgb(255 255 255 / 0.1);
+  --sidebar: rgb(255 255 255 / 0.05);
+  --fg: #faf9f6;
+  --fg-2: #9d9d9b;
+  --fg-3: #868684;
+  --fg-muted: #6f6e6d;
+  --line: #2a2a2a;
+  --line-field: #404040;
+  --primary: #faf9f6;
+  --primary-fg: #000000;
+  --bp-line: #6f6e6d;
+  --bp-done: #404040;
+  --bp-canvas: #181818;
+  --pixel: #373737;
+  color-scheme: dark;
+  /* Warmer neutral scale in dark mode */
+  --color-neutral-50: #faf9f6;
+  --color-neutral-100: #e3e2df;
+  --color-neutral-200: #c0bfbd;
+  --color-neutral-300: #9d9d9b;
+  --color-neutral-400: #868684;
+  --color-neutral-500: #6f6e6d;
+  --color-neutral-600: #585755;
+  --color-neutral-700: #404040;
+  --color-neutral-800: #2a2a2a;
+  --color-neutral-900: #1b1b1b;
+  --color-neutral-950: #121212;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-page font-sans text-sm text-fg antialiased;
+}
+code,
+pre,
+kbd {
+  @apply font-mono;
+}
+*:focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 1px;
+}
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']) {
+  cursor: pointer;
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-field) transparent;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -100% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes spin-ease {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(1080deg);
+  }
+}
+/* Running run: five 3 px squares in a 16 px box, each on its own rhythm (see RunningPixels). */
+@keyframes pixel {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 40%, var(--surface-2) 80%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Sidebar run titles that are too long scroll sideways on hover. */
+@keyframes marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  85%,
+  100% {
+    transform: translateX(min(0px, calc(-100% + var(--marquee-box, 150px))));
+  }
+}
+.marquee-host:hover .marquee-text {
+  width: max-content;
+  overflow: visible;
+  text-overflow: clip;
+  animation: marquee 5s linear infinite alternate;
+}

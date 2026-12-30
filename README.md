@@ -34,6 +34,10 @@ Saved in `.agentide/factory.json` in the project folder.
 - **Harness Engineering** controls tools, write access and budgets. Repeated failures pause the work.
 - **Graph Engineering** connects the stations. Graphify maps code dependencies and the run graph picks the next step.
 
+## Factory demo
+
+**Factory demo** in the title bar opens a view-only demo factory: Blueprint, Runs, Metrics, Workers, Automations, Scorers, Self-improvement, Benchmarks and settings, with generated data. The source is in `factory-demo/` (React + Vite). `npm start` in `desktop/` builds it into `desktop/renderer/factory-demo/`. Run `npm run dev` in `factory-demo/` to work on it in a browser.
+
 ## Tools
 
 - **Beads** – task tracker with dependencies, feeds the Board.

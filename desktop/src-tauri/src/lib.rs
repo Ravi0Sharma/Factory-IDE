@@ -1,5 +1,7 @@
+mod attachments;
 mod beads;
 pub mod chat;
+pub mod demo;
 mod evals;
 pub mod factory;
 mod integrations;
@@ -100,6 +102,7 @@ impl Core {
         } else {
             "Beads is unavailable. Skip issue tracking until the user enables it.".into()
         }];
+        parts.push("Each message runs as one non-interactive turn and the process exits when you give your final reply. Run subagents, agents and shell commands in the foreground (run_in_background: false) and wait for them before replying; background work is stopped when the turn ends. If the user attaches images, their paths are listed in the message; read those files to view them.".into());
         if chat::binary("rtk").is_some() {
             parts.push("Use rtk for compact shell output, e.g. rtk git status and rtk git diff. Avoid double prefixes. Use raw output when necessary.".into());
         }
@@ -312,6 +315,9 @@ impl Core {
                     self.store
                         .update_project(p, json!({"vault":dir.canonicalize()?}))?;
                 }
+            }
+            "saveAttachment" => {
+                return attachments::save(p, first.as_str().unwrap_or_default(), string(args, 1)?);
             }
             "integrations" => return integrations::get(&self.store, p),
             "installHook" => {

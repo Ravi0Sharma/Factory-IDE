@@ -17,6 +17,7 @@
     <span class="title-sep" aria-hidden="true">/</span>
     <span class="title-project" id="title-project">No project</span>
     <span class="titlebar-spacer"></span>
+    <button class="ghost small" id="open-factory-demo" type="button" title="Open the view-only Factory demo">Factory demo</button>
     <button class="icon-button" id="toggle-board" type="button" title="Project board" aria-label="Project board" data-icon="board"></button>
     <button class="icon-button" id="toggle-right" type="button" title="Toggle panel (⌘J)" aria-label="Toggle panel" data-icon="panel"></button>
   </header>
@@ -94,6 +95,7 @@
             <button type="button" class="bead-link" id="bead-link"></button>
             <button type="button" class="icon-button" id="unlink-bead" aria-label="Remove bead from draft" title="Remove from draft" data-icon="x"></button>
           </div>
+          <div class="attachments" id="composer-attachments" hidden></div>
           <textarea id="composer-input" data-testid="composer-input" rows="1" spellcheck="false"
             placeholder="Describe what the agent should do…  (Enter to send, Shift+Enter for a new line)"></textarea>
           <div class="composer-bar">
@@ -129,6 +131,10 @@
               <span data-icon="gauge"></span>
               <select id="effort-select" data-testid="effort-select" aria-label="Effort"></select>
             </label>
+            <button type="button" class="context-button" id="attach-image" title="Attach images (or paste / drop a screenshot)" aria-label="Attach images">
+              <span data-icon="image"></span>
+            </button>
+            <input type="file" id="attach-input" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
             <span class="composer-spacer"></span>
             <button class="send-button" id="send" type="submit" data-testid="send" title="Send (Enter)" aria-label="Send">
               <span data-icon="send"></span>

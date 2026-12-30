@@ -1,0 +1,7 @@
+description: Standard runner for most work.
+setupCommands:
+  - corepack enable
+  - pnpm install --frozen-lockfile
+  - go mod download
+instanceShape: 4 vCPU · 16 GB
+platform: linux/amd64

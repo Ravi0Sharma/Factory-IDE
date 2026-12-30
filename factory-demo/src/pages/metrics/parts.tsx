@@ -1,0 +1,71 @@
+// Building blocks for the Metrics tabs: stat cards with comparison arrows and titled chart cards.
+import { ArrowDown, ArrowUp } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Card, HelpTip, Skeleton } from '@/components/ui'
+import { cn } from '@/lib/cn'
+
+// Red means worse and green better: rising cost is red, rising PR count is green.
+export function Delta({ change, goodWhen }: { change: number | null; goodWhen: 'up' | 'down' }) {
+  if (change === null || !Number.isFinite(change)) return null
+  const up = change > 0
+  const flat = Math.round(change * 100) === 0
+  const good = flat ? null : up === (goodWhen === 'up')
+  const Icon = up ? ArrowUp : ArrowDown
+  return (
+    <span className={cn('inline-flex items-center gap-0.5 text-xs font-medium', good === null ? 'text-fg-muted' : good ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}
+      aria-label={`${up ? 'Up' : 'Down'} ${Math.abs(Math.round(change * 100))}% compared with the previous period`}>
+      {!flat && <Icon className="size-3" />}{Math.abs(Math.round(change * 100))}%
+    </span>
+  )
+}
+
+export function StatCard({ title, help, value, sub, change, goodWhen = 'up' }: {
+  title: string
+  help: ReactNode
+  value: ReactNode
+  sub?: ReactNode
+  change?: number | null
+  goodWhen?: 'up' | 'down'
+}) {
+  return (
+    <Card className="flex min-h-[108px] flex-col p-4">
+      <div className="flex items-center gap-1.5 text-sm text-fg-2">
+        <span className="truncate">{title}</span>
+        <HelpTip title={title}>{help}</HelpTip>
+      </div>
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className="text-display-xs font-semibold tabular-nums">{value}</span>
+        {change !== undefined && <Delta change={change} goodWhen={goodWhen} />}
+      </div>
+      {sub && <p className="mt-auto truncate pt-1 text-xs text-fg-muted">{sub}</p>}
+    </Card>
+  )
+}
+
+export function ChartCard({ title, help, sub, children, className, actions }: { title: string; help?: ReactNode; sub?: ReactNode; children: ReactNode; className?: string; actions?: ReactNode }) {
+  return (
+    <Card className={cn('p-4', className)}>
+      <div className="mb-3 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="flex items-center gap-1.5 text-md font-semibold">{title}{help && <HelpTip title={title}>{help}</HelpTip>}</h3>
+          {sub && <p className="text-xs text-fg-muted">{sub}</p>}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </Card>
+  )
+}
+
+export function MetricsSkeleton({ cols }: { cols: number }) {
+  return (
+    <div className="space-y-4" aria-busy aria-label="Loading metrics">
+      <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {Array.from({ length: cols === 3 ? 3 : 4 }, (_, i) => <Skeleton key={i} className="h-[108px] rounded-lg" />)}
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-72 rounded-lg" />)}
+      </div>
+    </div>
+  )
+}

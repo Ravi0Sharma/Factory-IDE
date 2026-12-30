@@ -1,0 +1,8 @@
+title: Document webhook retries
+prompt: >-
+  Write the section of the API reference that explains how and when payment
+  webhooks are retried.
+successCriteria:
+  - The retry schedule is listed.
+  - The page explains how to deduplicate events.
+tags: [docs, payments]

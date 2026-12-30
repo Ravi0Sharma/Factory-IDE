@@ -1,0 +1,659 @@
+{
+ "PRODUCT": "AgentIde",
+ "factory": {
+  "uid": "fac_01JBX7Q2M4ACME",
+  "team_uid": "team_01JBX7ACMEENG",
+  "name": "Acme Engineering",
+  "alias": "acme-engineering",
+  "handle": "@acme-engineering",
+  "description": "Turns Slack requests and Linear issues into reviewed pull requests for the Acme storefront, payments API and mobile app.",
+  "created_at": "2026-03-02T09:14:00Z",
+  "created_by": "maya",
+  "default_model": "Claude Sonnet 5.5 (high)",
+  "credential_strategy": "per-factory",
+  "repositories": [
+   {
+    "name": "acme-eng/storefront",
+    "kind": "Web"
+   },
+   {
+    "name": "acme-eng/payments-api",
+    "kind": "Go"
+   },
+   {
+    "name": "acme-eng/mobile-app",
+    "kind": "iOS and Android"
+   }
+  ],
+  "credits": {
+   "team": 25010,
+   "personal": 3760,
+   "personalLimit": 10000,
+   "resetsOn": "2026-12-01",
+   "expiresOn": "2027-03-01"
+  },
+  "plan": "Build Business"
+ },
+ "agents": [
+  {
+   "id": "foreman",
+   "name": "Foreman",
+   "type": "FOREMAN",
+   "model": "Claude Sonnet 5.5 (high)",
+   "color": "#171717",
+   "description": "Receives every request, routes it through the blueprint and reports back where it came from. Never writes code itself.",
+   "mcps": [],
+   "secrets": [],
+   "skills": [
+    "acme-slack-etiquette"
+   ],
+   "harness": "AgentIde",
+   "host": "Cloud",
+   "runner": "Cloud Linux 4 vCPU"
+  },
+  {
+   "id": "triage",
+   "name": "Triage",
+   "type": "TRIAGE",
+   "model": "Claude Sonnet 5.5 (high)",
+   "color": "#3b82f6",
+   "description": "Reproduces the problem, finds the files and owners involved, sizes the work and asks at most one question.",
+   "mcps": [
+    "sentry"
+   ],
+   "secrets": [],
+   "skills": [],
+   "harness": "AgentIde",
+   "host": "Cloud",
+   "runner": "Cloud Linux 4 vCPU"
+  },
+  {
+   "id": "planner",
+   "name": "Planner",
+   "type": "SPEC",
+   "model": "GPT-6.2 Sol (high reasoning)",
+   "color": "#ea580c",
+   "description": "Writes a plan of at most one page for changes that touch more than one service, and waits for approval.",
+   "mcps": [],
+   "secrets": [],
+   "skills": [],
+   "harness": "AgentIde",
+   "host": "Cloud",
+   "runner": "Cloud Linux 4 vCPU"
+  },
+  {
+   "id": "implementer",
+   "name": "Implementer",
+   "type": "IMPLEMENT",
+   "model": "Claude Sonnet 5.5 (high)",
+   "color": "#085aff",
+   "description": "Makes the change, runs the tests and opens a draft pull request with screenshots where the UI changed.",
+   "mcps": [],
+   "secrets": [
+    "NPM_READ_TOKEN"
+   ],
+   "skills": [],
+   "harness": "AgentIde",
+   "host": "Cloud",
+   "runner": "Cloud Linux 8 vCPU"
+  },
+  {
+   "id": "reviewer",
+   "name": "Reviewer",
+   "type": "REVIEW",
+   "model": "GPT-6.2 Sol (high reasoning)",
+   "color": "#db2777",
+   "description": "Reviews the pull request, then approves it or asks for changes. Never merges.",
+   "mcps": [],
+   "secrets": [],
+   "skills": [
+    "acme-security-review"
+   ],
+   "harness": "AgentIde",
+   "host": "Cloud",
+   "runner": "Cloud Linux 4 vCPU"
+  }
+ ],
+ "automations": [
+  {
+   "id": "slack-intake",
+   "name": "Slack intake",
+   "agent": "foreman",
+   "stage": "start",
+   "trigger": {
+    "provider": "slack",
+    "summary": "App mentioned in #eng-requests"
+   },
+   "enabled": true,
+   "last_run": "2026-11-01T11:35:00Z"
+  },
+  {
+   "id": "linear-handoff",
+   "name": "Linear issue handoff",
+   "agent": "foreman",
+   "stage": "start",
+   "trigger": {
+    "provider": "linear",
+    "summary": "Label \"factory\" added in team Engineering"
+   },
+   "enabled": true,
+   "last_run": "2026-11-01T10:25:00Z"
+  },
+  {
+   "id": "pr-review",
+   "name": "Pull request review",
+   "agent": "reviewer",
+   "stage": "review",
+   "trigger": {
+    "provider": "github",
+    "summary": "Review requested from acme-factory in 3 repositories"
+   },
+   "enabled": true,
+   "last_run": "2026-10-31T15:25:00Z"
+  },
+  {
+   "id": "weekly-recap",
+   "name": "Weekly engineering recap",
+   "agent": "foreman",
+   "stage": "start",
+   "trigger": {
+    "provider": "schedule",
+    "summary": "Mondays at 3:00 PM UTC"
+   },
+   "enabled": true,
+   "last_run": "2026-10-26T15:00:00Z"
+  }
+ ],
+ "stages": [
+  {
+   "name": "start",
+   "display_name": "Start",
+   "worker": "foreman",
+   "outputs": [
+    "request"
+   ]
+  },
+  {
+   "name": "delivery",
+   "display_name": "Delivery",
+   "worker": "foreman",
+   "inputs": [
+    "request",
+    "source thread or issue"
+   ],
+   "outputs": [
+    "pull request or answer",
+    "delivery status"
+   ]
+  },
+  {
+   "name": "start",
+   "parent": "delivery",
+   "display_name": "Start",
+   "worker": "foreman"
+  },
+  {
+   "name": "triage",
+   "parent": "delivery",
+   "display_name": "Triage",
+   "worker": "triage",
+   "humanGates": [
+    "One clarifying question when the request is ambiguous"
+   ],
+   "entry": [
+    {
+     "rule": "New work (default)",
+     "from": "Start"
+    }
+   ],
+   "exit": [
+    {
+     "rule": "Touches more than one service",
+     "to": "Plan"
+    },
+    {
+     "rule": "Small, well-understood change",
+     "to": "Implement"
+    },
+    {
+     "rule": "An answer is enough as delivery",
+     "to": "End"
+    }
+   ]
+  },
+  {
+   "name": "plan",
+   "parent": "delivery",
+   "display_name": "Plan",
+   "worker": "planner",
+   "humanGates": [
+    "Plan approval"
+   ],
+   "entry": [
+    {
+     "rule": "Touches more than one service",
+     "from": "Triage"
+    }
+   ],
+   "exit": [
+    {
+     "rule": "The plan is approved",
+     "to": "Implement"
+    }
+   ]
+  },
+  {
+   "name": "implement",
+   "parent": "delivery",
+   "display_name": "Implement",
+   "worker": "implementer",
+   "entry": [
+    {
+     "rule": "Reviewer asked for changes",
+     "from": "Start"
+    },
+    {
+     "rule": "Small, well-understood change",
+     "from": "Triage"
+    },
+    {
+     "rule": "The plan is approved",
+     "from": "Plan"
+    },
+    {
+     "rule": "Changes requested",
+     "from": "Review"
+    }
+   ],
+   "exit": [
+    {
+     "rule": "Pull request is open (default)",
+     "to": "Review"
+    },
+    {
+     "rule": "Documentation only",
+     "to": "End"
+    }
+   ]
+  },
+  {
+   "name": "review",
+   "parent": "delivery",
+   "display_name": "Review",
+   "worker": "reviewer",
+   "entry": [
+    {
+     "rule": "Pull request is open (default)",
+     "from": "Implement"
+    }
+   ],
+   "exit": [
+    {
+     "rule": "Changes requested",
+     "to": "Implement"
+    },
+    {
+     "rule": "Approved",
+     "to": "End"
+    }
+   ]
+  },
+  {
+   "name": "end",
+   "parent": "delivery",
+   "display_name": "End",
+   "worker": "foreman"
+  },
+  {
+   "name": "recap",
+   "display_name": "Recap",
+   "worker": "foreman",
+   "humanGates": [
+    "Merging the pull request"
+   ]
+  },
+  {
+   "name": "end",
+   "display_name": "End",
+   "worker": "foreman"
+  }
+ ],
+ "nodeBoxes": {
+  "start": {
+   "x": 144,
+   "y": 32,
+   "w": 320,
+   "h": 72
+  },
+  "delivery": {
+   "x": 312,
+   "y": 184,
+   "w": 384,
+   "h": 580
+  },
+  "delivery.start": {
+   "x": 344,
+   "y": 228,
+   "w": 320,
+   "h": 44,
+   "nested": true
+  },
+  "delivery.triage": {
+   "x": 344,
+   "y": 304,
+   "w": 320,
+   "h": 68,
+   "nested": true
+  },
+  "delivery.plan": {
+   "x": 344,
+   "y": 404,
+   "w": 320,
+   "h": 68,
+   "nested": true
+  },
+  "delivery.implement": {
+   "x": 344,
+   "y": 504,
+   "w": 320,
+   "h": 68,
+   "nested": true
+  },
+  "delivery.review": {
+   "x": 344,
+   "y": 604,
+   "w": 320,
+   "h": 44,
+   "nested": true
+  },
+  "delivery.end": {
+   "x": 344,
+   "y": 680,
+   "w": 320,
+   "h": 44,
+   "nested": true
+  },
+  "recap": {
+   "x": 112,
+   "y": 804,
+   "w": 320,
+   "h": 72
+  },
+  "end": {
+   "x": 144,
+   "y": 916,
+   "w": 320,
+   "h": 68
+  }
+ },
+ "canvasSize": {
+  "w": 760,
+  "h": 1016
+ },
+ "integrationsOnCanvas": [
+  {
+   "id": "slack",
+   "label": "Slack",
+   "attach": "start",
+   "side": "left"
+  },
+  {
+   "id": "linear",
+   "label": "Linear",
+   "attach": "start",
+   "side": "left"
+  },
+  {
+   "id": "github",
+   "label": "GitHub",
+   "attach": "end",
+   "side": "right"
+  }
+ ],
+ "transitions": [
+  {
+   "id": "t1",
+   "from": "start",
+   "to": "delivery",
+   "label": "Always",
+   "path": "M304 104 C304 136, 504 136, 504 168 V184"
+  },
+  {
+   "id": "t2",
+   "from": "delivery.start",
+   "to": "delivery.triage",
+   "label": "New work",
+   "priority": 1,
+   "isDefault": true,
+   "path": "M504 272 V304"
+  },
+  {
+   "id": "t3",
+   "from": "delivery.start",
+   "to": "delivery.implement",
+   "label": "A reviewer has asked for changes",
+   "priority": 2,
+   "path": "M664 250 H674 Q680 250, 680 256 V532 Q680 538, 674 538 H664"
+  },
+  {
+   "id": "t4",
+   "from": "delivery.triage",
+   "to": "delivery.plan",
+   "label": "Touches more than one service",
+   "priority": 1,
+   "path": "M504 372 V404"
+  },
+  {
+   "id": "t5",
+   "from": "delivery.triage",
+   "to": "delivery.implement",
+   "label": "Small, well-understood change",
+   "priority": 2,
+   "path": "M344 338 H334 Q328 338, 328 344 V522.67 Q328 528.67, 334 528.67 H344"
+  },
+  {
+   "id": "t6",
+   "from": "delivery.triage",
+   "to": "delivery.end",
+   "label": "An answer is enough as delivery",
+   "priority": 3,
+   "path": "M664 338 H682 Q688 338, 688 344 V696 Q688 702, 682 702 H664"
+  },
+  {
+   "id": "t7",
+   "from": "delivery.plan",
+   "to": "delivery.implement",
+   "label": "The plan is approved",
+   "path": "M504 472 V504"
+  },
+  {
+   "id": "t8",
+   "from": "delivery.implement",
+   "to": "delivery.review",
+   "label": "Pull request is open",
+   "priority": 1,
+   "isDefault": true,
+   "path": "M492 572 V604"
+  },
+  {
+   "id": "t9",
+   "from": "delivery.implement",
+   "to": "delivery.end",
+   "label": "Documentation only",
+   "priority": 2,
+   "path": "M344 547.33 H326 Q320 547.33, 320 553.33 V696 Q320 702, 326 702 H344"
+  },
+  {
+   "id": "t10",
+   "from": "delivery.review",
+   "to": "delivery.implement",
+   "label": "Changes requested",
+   "priority": 1,
+   "path": "M516 604 V572"
+  },
+  {
+   "id": "t11",
+   "from": "delivery.review",
+   "to": "delivery.end",
+   "label": "Approved",
+   "priority": 2,
+   "path": "M504 648 V680"
+  },
+  {
+   "id": "t12",
+   "from": "delivery",
+   "to": "recap",
+   "label": "Delivered or blocked",
+   "path": "M504 764 C504 776, 272 776, 272 788 V804"
+  },
+  {
+   "id": "t13",
+   "from": "recap",
+   "to": "end",
+   "label": "Always",
+   "path": "M272 876 C272 888, 304 888, 304 900 V916"
+  }
+ ],
+ "blueprintVersions": [
+  {
+   "hash": "c54e14a",
+   "date": "2026-10-29T14:02:00Z",
+   "message": "Use a larger runner for payments work",
+   "author": "jonas"
+  },
+  {
+   "hash": "ddbc4eb",
+   "date": "2026-10-28T09:40:00Z",
+   "message": "Require a test for every UI state fix",
+   "author": "maya"
+  },
+  {
+   "hash": "d9508b5",
+   "date": "2026-09-14T16:21:00Z",
+   "message": "Check secrets before running tests",
+   "author": "priya"
+  },
+  {
+   "hash": "3e83bea",
+   "date": "2026-08-31T11:05:00Z",
+   "message": "Run the fast test profile first",
+   "author": "maya"
+  },
+  {
+   "hash": "38db1a8",
+   "date": "2026-03-02T09:14:00Z",
+   "message": "Factory created",
+   "author": "maya"
+  }
+ ],
+ "runners": [
+  {
+   "id": "cloud-linux",
+   "name": "Cloud Linux 4 vCPU",
+   "shape": "4 vCPU · 16 GB",
+   "isDefault": true,
+   "description": "Standard runner for most work"
+  },
+  {
+   "id": "cloud-linux-large",
+   "name": "Cloud Linux 8 vCPU",
+   "shape": "8 vCPU · 32 GB",
+   "isDefault": false,
+   "description": "Payments test suite and Android builds"
+  }
+ ],
+ "secrets": [
+  {
+   "name": "NPM_READ_TOKEN",
+   "type": "Token",
+   "createdBy": "jonas",
+   "createdAt": "2026-03-04T10:00:00Z"
+  },
+  {
+   "name": "SENTRY_AUTH_TOKEN",
+   "type": "Token",
+   "createdBy": "priya",
+   "createdAt": "2026-03-05T10:00:00Z"
+  },
+  {
+   "name": "PAYMENTS_SANDBOX_KEY",
+   "type": "API key",
+   "createdBy": "jonas",
+   "createdAt": "2026-04-12T10:00:00Z"
+  },
+  {
+   "name": "ANTHROPIC_API_KEY",
+   "type": "Provider secret",
+   "createdBy": "maya",
+   "createdAt": "2026-03-02T10:00:00Z"
+  },
+  {
+   "name": "DEPLOY_WEBHOOK_SECRET",
+   "type": "Webhook secret",
+   "createdBy": "maya",
+   "createdAt": "2026-06-18T10:00:00Z"
+  }
+ ],
+ "mcpServers": [
+  {
+   "id": "linear",
+   "name": "Linear",
+   "description": "Issues, comments and projects",
+   "managed": true
+  },
+  {
+   "id": "sentry",
+   "name": "Sentry",
+   "description": "Errors, traces and releases",
+   "managed": false
+  },
+  {
+   "id": "acme-docs",
+   "name": "Acme internal docs",
+   "description": "Architecture notes and runbooks",
+   "managed": false
+  }
+ ],
+ "webhooks": [
+  {
+   "id": "deploy-failures",
+   "name": "deploy-failures",
+   "auth": "HMAC signature",
+   "status": "Active",
+   "last_delivery": "2026-10-30T22:14:00Z",
+   "url": "https://hooks.agentide.example/f/acme-engineering/deploy-failures",
+   "uid": "whk_01JC2DEPLOYFAIL",
+   "secret": "DEPLOY_WEBHOOK_SECRET",
+   "created_at": "2026-06-18T10:02:00Z",
+   "deliveries": [
+    {
+     "id": "dlv_3",
+     "at": "2026-10-30T22:14:00Z",
+     "result": "Accepted"
+    },
+    {
+     "id": "dlv_2",
+     "at": "2026-10-30T22:14:03Z",
+     "result": "Duplicate"
+    },
+    {
+     "id": "dlv_1",
+     "at": "2026-10-21T08:51:00Z",
+     "result": "Rejected (auth)"
+    }
+   ]
+  }
+ ],
+ "ipRanges": [
+  "34.120.88.0/24",
+  "35.244.12.0/25"
+ ],
+ "apiKeys": [
+  {
+   "name": "GitHub Actions",
+   "scope": "Team",
+   "expiresInDays": 161,
+   "createdBy": "maya"
+  }
+ ]
+}
