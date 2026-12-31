@@ -17,7 +17,7 @@
     <span class="title-sep" aria-hidden="true">/</span>
     <span class="title-project" id="title-project">No project</span>
     <span class="titlebar-spacer"></span>
-    <button class="ghost small" id="open-factory-demo" type="button" title="Open the view-only Factory demo">Factory demo</button>
+    <button class="icon-button" id="toggle-factory" type="button" title="Factory overview" aria-label="Factory overview" data-icon="factory"></button>
     <button class="icon-button" id="toggle-board" type="button" title="Project board" aria-label="Project board" data-icon="board"></button>
     <button class="icon-button" id="toggle-right" type="button" title="Toggle panel (⌘J)" aria-label="Toggle panel" data-icon="panel"></button>
   </header>
@@ -33,6 +33,7 @@
     <!-- Moved under the active project item by app.js -->
     <div class="chat-section" id="chat-section" hidden>
       <button class="chat-new" id="show-board" type="button"><span data-icon="board"></span>Board</button>
+      <button class="chat-new" id="show-factory" type="button"><span data-icon="factory"></span>Factory overview</button>
       <button class="chat-new" id="new-chat" type="button" data-testid="new-chat">
         <span data-icon="plus"></span><span>New chat</span><kbd>⌘N</kbd>
       </button>
@@ -57,6 +58,8 @@
       <div id="board-columns"></div>
       <dialog id="task-dialog" aria-labelledby="task-heading"></dialog>
     </section>
+    <!-- The view-only factory (built from ../factory-demo), loaded into a frame the first time it is shown. -->
+    <section id="factory-view" aria-label="Factory overview" hidden></section>
     <section class="chat-view" id="chat-view">
     <!-- No project -->
     <section class="empty-view" id="empty-view">

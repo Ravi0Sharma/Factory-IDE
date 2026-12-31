@@ -46,6 +46,7 @@
     check: svg('<path d="M5 12l5 5 9-10"/>'),
     chevron: svg('<path d="M9 6l6 6-6 6"/>'),
     list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+    factory: svg('<path d="M3 20V10l5 3V10l5 3V6h3l1-3h2l1 3v14Z"/><path d="M7 17h2m3 0h2"/>'),
   };
 
   function hydrateIcons(root) {
@@ -107,6 +108,7 @@
     project: null,
     projectToken: 0,
     board: false,
+    factory: false,
     draftKey: null,
     chats: [],
     chatId: null,
@@ -137,20 +139,44 @@
   const factoryTask = window.createFactoryTask({ state, h, $, call, refreshOpenChat, openChat, loadBeads, loadChats });
   const board = window.createProjectBoard({ state, $, h, icon, ago, call, md, agentLabel, loadBeads, openChat, draftTask });
 
-  function setBoard(visible) {
-    state.board = !!state.project && visible;
-    document.body.classList.toggle('on-board', state.board);
+  // The workspace card shows one view: 'chat', the project 'board' or the 'factory' overview.
+  function setView(view) {
+    state.board = !!state.project && view === 'board';
+    state.factory = view === 'factory';
+    const wide = state.board || state.factory;
+    document.body.classList.toggle('on-board', wide);
     $('board-view').hidden = !state.board;
-    $('chat-view').hidden = state.board;
+    $('factory-view').hidden = !state.factory;
+    $('chat-view').hidden = wide;
     $('show-board').classList.toggle('active', state.board);
+    $('show-factory').classList.toggle('active', state.factory);
     $('toggle-board').setAttribute('aria-pressed', String(state.board));
+    $('toggle-factory').setAttribute('aria-pressed', String(state.factory));
     if (!state.board) $('task-dialog').close();
     renderChats();
+  }
+
+  function setBoard(visible) {
+    setView(visible ? 'board' : 'chat');
   }
 
   function showBoard() {
     setBoard(true);
     loadBeads();
+  }
+
+  function showFactory() {
+    setView('factory');
+    const view = $('factory-view');
+    if (!view.firstElementChild) {
+      view.appendChild(h('iframe', { src: 'factory-demo/index.html', title: 'Factory overview' }));
+    }
+  }
+
+  function leaveWideView() {
+    setView('chat');
+    renderChatView();
+    focusComposer();
   }
 
   function draftTask(task, stepId) {
@@ -878,7 +904,7 @@
     board.render();
     const list = $('chat-list');
     list.textContent = '';
-    $('new-chat').classList.toggle('active', !!state.project && !state.chatId && !state.board);
+    $('new-chat').classList.toggle('active', !!state.project && !state.chatId && !state.board && !state.factory);
     if (!state.project) return;
     if (!state.chats.length) {
       list.appendChild(h('li', { class: 'chat-empty', text: 'No chats yet' }));
@@ -890,7 +916,7 @@
   }
 
   function renderChatItem(chat) {
-    const active = chat.id === state.chatId && !state.board;
+    const active = chat.id === state.chatId && !state.board && !state.factory;
     const running = isRunning(chat.id);
     const step = stepById(chat.stepId);
     const li = h('li', {
@@ -1174,7 +1200,7 @@
       const decide = async (approved) => {
         const result = await call('decideBuild', project, chat.id, approved);
         if (project !== state.project) return;
-        if (result?.chatId && state.chatId === chat.id && !state.board) openChat(result.chatId);
+        if (result?.chatId && state.chatId === chat.id && !state.board && !state.factory) openChat(result.chatId);
         else if (state.chatId === chat.id) refreshOpenChat();
         loadChats();
         loadBeads();
@@ -1803,7 +1829,7 @@
   }
 
   function toggleRight() {
-    if (state.board) {
+    if (state.board || state.factory) {
       setBoard(false);
       showPanel(state.tab);
       renderChatView();
@@ -1821,12 +1847,15 @@
     $('show-board').addEventListener('click', showBoard);
     $('toggle-board').addEventListener('click', () => {
       if (!state.board) showBoard();
-      else { setBoard(false); renderChatView(); focusComposer(); }
+      else leaveWideView();
+    });
+    $('show-factory').addEventListener('click', showFactory);
+    $('toggle-factory').addEventListener('click', () => {
+      if (!state.factory) showFactory();
+      else leaveWideView();
     });
     $('toggle-left').addEventListener('click', toggleLeft);
     $('toggle-right').addEventListener('click', toggleRight);
-    // Built from ../factory-demo (`npm run build:demo`); it links back to index.html.
-    $('open-factory-demo').addEventListener('click', () => { window.location.href = 'factory-demo/index.html'; });
     $('show-skills').addEventListener('click', () => showPanel('skills'));
     $('show-beads').addEventListener('click', () => showPanel('beads'));
     $('bead-link').addEventListener('click', () => {

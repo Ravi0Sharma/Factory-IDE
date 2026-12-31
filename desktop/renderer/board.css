@@ -2,7 +2,9 @@
 body.on-board { --panel-w: 0px; --frame: #121213; --card: #121213; }
 body.on-board .panel, body.on-board #toggle-right, body.no-project #toggle-board { display: none; }
 body.on-board .workspace-card { margin-right: 8px; }
-#toggle-board[aria-pressed=true] { color: white; background: var(--hover-strong); }
+#toggle-board[aria-pressed=true], #toggle-factory[aria-pressed=true] { color: white; background: var(--hover-strong); }
+#factory-view { height: 100%; overflow: hidden; border-radius: inherit; }
+#factory-view iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--card); }
 #board-view { height: 100%; display: flex; flex-direction: column; }
 .board-toolbar, .board-search, .board-column h2, .task-meta, .task-title, .task-actions, .task-action,
 .board-pill, .empty-add, #task-dialog header, .task-row, .task-fields, #build-request {
