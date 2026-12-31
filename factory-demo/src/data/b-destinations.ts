@@ -20,13 +20,11 @@ export type Destination =
   | { kind: 'linear'; key: string; run?: Run }
   | { kind: 'slack'; channel: string; runs: Run[] }
   | { kind: 'repo'; name: string; repo?: { name: string; kind: string }; runs: Run[] }
-  | { kind: 'marketing'; id: 'book-a-demo' | 'get-started' | 'contact-sales' }
   | { kind: 'admin' }
   | { kind: 'unknown'; id: string }
 
 export function resolveDestination(id: string | undefined): Destination {
   if (!id) return { kind: 'admin' }
-  if (id === 'book-a-demo' || id === 'get-started' || id === 'contact-sales') return { kind: 'marketing', id }
   let m = /^pr-(\d+)$/.exec(id)
   if (m) {
     const n = Number(m[1])

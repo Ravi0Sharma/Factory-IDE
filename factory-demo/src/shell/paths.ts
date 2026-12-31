@@ -38,4 +38,3 @@ export const paths = {
   admin: '/demo/outside/admin',
 }
 
-export const externalLinks = { bookDemo: '/demo/destination/book-a-demo', getStarted: '/demo/destination/get-started', contactSales: '/demo/destination/contact-sales' }

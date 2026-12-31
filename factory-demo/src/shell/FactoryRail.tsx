@@ -9,10 +9,10 @@ import { IconButton, Logo, Pill, Tip, ViewOnly, viewOnlyToast } from '@/componen
 import { factory } from '@/data/factory'
 import { me, person } from '@/data/people'
 import { cn } from '@/lib/cn'
-import { appUrl, goTo, openDemoPage } from '@/lib/desktop'
+import { appUrl, goTo } from '@/lib/desktop'
 import { useTheme } from '@/lib/theme'
 import { useShell, useTour } from './context'
-import { externalLinks, paths } from './paths'
+import { paths } from './paths'
 
 export function FactoryMark({ active = true, size = 24 }: { active?: boolean; size?: number }) {
   const { fullColorIcons } = useTheme()
@@ -50,10 +50,8 @@ function AccountMenu({ expanded }: { expanded: boolean }) {
       </MenuSection>
       <MenuSeparator />
       <MenuItem icon={<FactoryMark size={16} />} onAction={() => navigate(paths.blueprint)}>{factory.name}</MenuItem>
-      <MenuItem onAction={() => openDemoPage(externalLinks.getStarted)}>Build your own Factory</MenuItem>
       <MenuItem onAction={tour.start}>Start tour</MenuItem>
       <MenuItem onAction={() => { localStorage.clear(); goTo(paths.home) }}>Reset demo data</MenuItem>
-      <MenuItem onAction={() => openDemoPage(externalLinks.contactSales)}>Contact sales</MenuItem>
     </Menu>
   )
 }

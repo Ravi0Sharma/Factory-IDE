@@ -44,12 +44,6 @@ function RealNote({ children }: { children: ReactNode }) {
   return <p className="mt-6 rounded-lg bg-surface-2 p-3 text-sm text-fg-2">{children}</p>
 }
 
-const marketing = {
-  'book-a-demo': { type: 'BOOK A DEMO', title: 'Talk to someone who builds factories', text: `In a live version this opens a calendar where you pick a time with the ${PRODUCT} team. They walk through your repositories and suggest a first blueprint.` },
-  'get-started': { type: 'GET STARTED', title: 'Build your own factory', text: `In a live version this signs you up and connects your first repository. You start from a ready-made blueprint and change it as you go.` },
-  'contact-sales': { type: 'CONTACT SALES', title: 'Plans for larger teams', text: `In a live version this opens a short form for the sales team: single sign-on, private runners, data residency and volume pricing.` },
-}
-
 function Body({ d }: { d: Dest }) {
   switch (d.kind) {
     case 'pr': {
@@ -112,17 +106,6 @@ function Body({ d }: { d: Dest }) {
           <RealNote>In a real factory this opens the repository on your Git provider.</RealNote>
         </>
       )
-    case 'marketing': {
-      const m = marketing[d.id]
-      return (
-        <>
-          <p className="text-xs font-semibold tracking-wide text-fg-muted">{m.type}</p>
-          <h2 className="mt-1 text-xl font-semibold">{m.title}</h2>
-          <p className="mt-2 text-sm text-fg-2">{m.text}</p>
-          <RealNote>This demo never leaves the page. Nothing is sent anywhere.</RealNote>
-        </>
-      )
-    }
     case 'admin':
       return (
         <>

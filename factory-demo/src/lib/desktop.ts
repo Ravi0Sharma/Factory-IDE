@@ -24,9 +24,3 @@ export function installDesktopLinks() {
     window.location.hash = href
   }, true)
 }
-
-// Opens a demo destination page: a new tab on the web, the same window inside AgentIde.
-export function openDemoPage(path: string) {
-  if (IN_DESKTOP) goTo(path)
-  else window.open(path, '_blank')
-}
