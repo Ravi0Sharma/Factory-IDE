@@ -104,7 +104,7 @@ export function Composer({ running }: { running?: boolean }) {
   return (
     <Tip content={<ViewOnlyTip />}>
       <div tabIndex={0} aria-disabled className={cn('flex items-end gap-2 border border-line bg-surface p-2 opacity-80 outline-none', running ? 'rounded-b-lg' : 'rounded-lg')}>
-        <textarea disabled rows={2} aria-label="Follow-up" placeholder="Follow-ups are turned off in this demo factory." className="flex-1 resize-none bg-transparent px-1 text-sm outline-none placeholder:text-fg-muted" />
+        <textarea disabled rows={2} aria-label="Follow-up" placeholder="Follow-ups are turned off in this factory." className="flex-1 resize-none bg-transparent px-1 text-sm outline-none placeholder:text-fg-muted" />
         {running
           ? <IconButton label="Stop run" viewOnly className="bg-primary text-primary-fg hover:bg-primary"><Square className="size-3.5 fill-current" /></IconButton>
           : <IconButton label="Send" viewOnly className="bg-primary text-primary-fg hover:bg-primary"><ArrowUp className="size-4" /></IconButton>}

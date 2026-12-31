@@ -19,7 +19,7 @@ export function CodeViewer({ value, language, className }: { value: string; lang
         options={{
           readOnly: true,
           domReadOnly: true,
-          readOnlyMessage: { value: 'This file is read-only in the demo.' },
+          readOnlyMessage: { value: 'This file is read-only.' },
           minimap: { enabled: false },
           lineNumbers: 'on',
           fontSize: 13,

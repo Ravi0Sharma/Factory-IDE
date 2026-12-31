@@ -13,5 +13,5 @@ loadDataset()
   .then(() => import('./App'))
   .then(({ default: App }) => root.render(<StrictMode><App /></StrictMode>))
   .catch((error: unknown) => root.render(
-    <p style={{ padding: 24, fontFamily: 'system-ui' }}>The demo data could not be loaded: {String(error)}</p>,
+    <p style={{ padding: 24, fontFamily: 'system-ui' }}>The factory data could not be loaded: {String(error)}</p>,
   ))

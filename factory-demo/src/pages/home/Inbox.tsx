@@ -27,7 +27,7 @@ const filters: { key: InboxFilter; label: string; icon: typeof Hand }[] = [
   { key: 'failed', label: 'Failed', icon: TriangleAlert },
 ]
 
-const bulkFailed = () => errorToast('Could not update notifications', 'Notifications in this demo factory are read-only, so nothing was changed.')
+const bulkFailed = () => errorToast('Could not update notifications', 'Notifications are read-only here, so nothing was changed.')
 
 function Row({ entry, selected, anySelected, active, onToggle, onOpen, now }: { entry: InboxEntry; selected: boolean; anySelected: boolean; active: boolean; onToggle: () => void; onOpen: () => void; now: number }) {
   const pr = entry.run.artifacts.prs[0]

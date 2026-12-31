@@ -8,7 +8,7 @@ import { PRODUCT } from '@/data/factory'
 
 // ---------- Toasts ----------
 
-const VIEW_ONLY_TEXT = 'Changes are turned off in this demo factory.'
+const VIEW_ONLY_TEXT = 'Changes are turned off in this factory.'
 export function viewOnlyToast() {
   toast.custom(() => (
     <div className="rounded-lg bg-neutral-950 px-4 py-2.5 text-sm text-white shadow-menu dark:bg-black">
