@@ -7,7 +7,7 @@ import { useSearchParams } from 'react-router'
 import { fake } from '@/api/client'
 import { SearchableMultiSelect } from '@/components/menu'
 import { Avatar, LoadingState, Segmented } from '@/components/ui'
-import { automationOptions, chartPoints, daysBetween, demoToday, parseRange, previousRange, totals, userOptions, type MetricFilters, type Range } from '@/data/metrics'
+import { automationOptions, chartPoints, daysBetween, clockToday, parseRange, previousRange, totals, userOptions, type MetricFilters, type Range } from '@/data/metrics'
 import { people } from '@/data/people'
 import { useListParam, useQueryParam } from '@/lib/url'
 import { Page } from '@/shell/Page'
@@ -47,7 +47,7 @@ export default function Metrics() {
   const [users, setUsers] = useListParam('users')
   const [autos, setAutos] = useListParam('automations')
   const tab: Tab = tabs.some((t) => t.value === view) ? (view as Tab) : 'spend'
-  const today = useMemo(demoToday, [])
+  const today = useMemo(clockToday, [])
   const range = parseRange(params.get('from'), params.get('to'), today)
   const filters: MetricFilters = tab === 'autonomy' ? { users: [], automations: [] } : { users, automations: autos }
   const setRange = (r: Range) => setParams((prev) => { const p = new URLSearchParams(prev); p.set('from', r.from); p.set('to', r.to); return p }, { replace: true })

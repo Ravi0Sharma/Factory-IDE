@@ -50,7 +50,7 @@ pub fn hash_of(text: &str) -> u32 {
 }
 
 /// Demo clock start: 1 November 2026 12:00 UTC, in milliseconds (JS `Date.UTC(2026, 10, 1, 12)`).
-pub const DEMO_START_MS: i64 = 1_793_534_400_000;
+pub const CLOCK_START_MS: i64 = 1_793_534_400_000;
 
 /// ISO string exactly like JS `new Date(ms).toISOString()` (always milliseconds and `Z`).
 pub fn iso(ms: i64) -> String {
@@ -92,7 +92,7 @@ mod tests {
             [0.6011037519201636, 0.44829055899754167, 0.8524657934904099]
         );
         assert_eq!(hash_of("run_00001K63Z"), 450_486_138);
-        assert_eq!(iso(DEMO_START_MS), "2026-11-01T12:00:00.000Z");
-        assert_eq!(parse("2026-11-01T12:00:00Z"), DEMO_START_MS);
+        assert_eq!(iso(CLOCK_START_MS), "2026-11-01T12:00:00.000Z");
+        assert_eq!(parse("2026-11-01T12:00:00Z"), CLOCK_START_MS);
     }
 }

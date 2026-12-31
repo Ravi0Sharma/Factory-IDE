@@ -1,7 +1,7 @@
 // Metrics data (spec: Exempeldata → Mätserier and Topplistor).
 // The Rust backend parses the weekly CSV from the spec and spreads it over days (dataset key `metrics`). This module
 // sums any date range (presets or a custom calendar range), compares it with the previous period and buckets it for charts.
-import { demoNow } from '@/lib/clock'
+import { clockNow } from '@/lib/clock'
 import { ds } from './source'
 import type { PersonId } from './types'
 
@@ -282,7 +282,7 @@ export const userOptions = d.userOptions
 export const automationOptions = d.automationOptions
 
 // Today in the user's time zone, on the demo clock.
-export function demoToday() {
-  const now = new Date(demoNow())
+export function clockToday() {
+  const now = new Date(clockNow())
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }

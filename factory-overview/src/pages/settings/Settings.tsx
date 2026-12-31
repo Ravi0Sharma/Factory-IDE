@@ -8,7 +8,7 @@ import { Avatar, Button, IconButton, Pill, Toggle } from '@/components/ui'
 import { findSection, personalIntegrations, settingsSections, teamCompute } from '@/data/b-settings'
 import { apiKeys, factory, ipRanges } from '@/data/factory'
 import { me, person } from '@/data/people'
-import { demoNow } from '@/lib/clock'
+import { clockNow } from '@/lib/clock'
 import { cn } from '@/lib/cn'
 import { formatDate, num, pct } from '@/lib/format'
 import { useTheme, type ThemeChoice } from '@/lib/theme'
@@ -132,7 +132,7 @@ function ApiKeys() {
                 <td className="py-2.5 pr-3"><span className="inline-flex items-center gap-2 font-medium"><KeyRound className="size-4 text-fg-muted" />{k.name}</span></td>
                 <td className="py-2.5 pr-3"><Pill>{k.scope}</Pill></td>
                 <td className="py-2.5 pr-3"><span className="inline-flex items-center gap-1.5"><Avatar name={creator.name} color={creator.color} size={18} />{creator.name}</span></td>
-                <td className="py-2.5 pr-3 text-fg-2">in {k.expiresInDays} days <span className="text-fg-muted">· {formatDate(demoNow() + k.expiresInDays * 86_400_000)}</span></td>
+                <td className="py-2.5 pr-3 text-fg-2">in {k.expiresInDays} days <span className="text-fg-muted">· {formatDate(clockNow() + k.expiresInDays * 86_400_000)}</span></td>
                 <td className="py-2.5 text-right"><IconButton label={`Revoke ${k.name}`} viewOnly><Trash2 className="size-4" /></IconButton></td>
               </tr>
             )

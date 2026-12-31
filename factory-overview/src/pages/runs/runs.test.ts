@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { topLevelRuns, childrenOf, getRun } from '@/data/runs'
 import { buildRunLog } from '@/data/runLogs'
 import { scoresForRun } from '@/data/a-runExtras'
-import { DEMO_START } from '@/lib/clock'
+import { CLOCK_START } from '@/lib/clock'
 import {
   applyRunsParams, hiddenSourceCount, isQuickActive, orderedQuick, parseRunsParams, sourceParamFor, toggleQuick, visibleSourceKeys,
 } from './filters'
@@ -63,20 +63,20 @@ describe('runs filters', () => {
 describe('run logs', () => {
   const byTitle = (t: string) => topLevelRuns.find((r) => r.title === t)!
   it('orders the parts: request, reply, launch, stage, worked, final', () => {
-    const log = buildRunLog(byTitle('Redact search queries from storefront API logs'), DEMO_START)
+    const log = buildRunLog(byTitle('Redact search queries from storefront API logs'), CLOCK_START)
     const types = log.blocks.map((b) => b.type)
     expect(types.slice(0, 5)).toEqual(['request', 'text', 'launch', 'stage', 'worked'])
     expect(types[types.length - 1]).toBe('final')
   })
   it('has no final answer for blocked and failed runs, but stage rows are still there', () => {
     for (const t of ['Rotate the payments sandbox webhook secret', 'Fix Android push notification deep links']) {
-      const log = buildRunLog(byTitle(t), DEMO_START)
+      const log = buildRunLog(byTitle(t), CLOCK_START)
       expect(log.blocks.some((b) => b.type === 'final')).toBe(false)
       expect(log.blocks.some((b) => b.type === 'stage')).toBe(true)
     }
   })
   it('builds a timeline with Foreman and worker lanes', () => {
-    const log = buildRunLog(byTitle('Add saved carts for signed-in users'), DEMO_START)
+    const log = buildRunLog(byTitle('Add saved carts for signed-in users'), CLOCK_START)
     const lanes = new Set(log.timeline.bars.map((b) => b.lane))
     expect(lanes.has('foreman')).toBe(true)
     expect(lanes.has('implementer')).toBe(true)
@@ -85,13 +85,13 @@ describe('run logs', () => {
   it('gives sub-runs their own worker log with edits for Implement', () => {
     const run = byTitle('Redact search queries from storefront API logs')
     const impl = childrenOf(run).find((c) => c.executor === 'implementer')!
-    const log = buildRunLog(impl, DEMO_START)
+    const log = buildRunLog(impl, CLOCK_START)
     const worked = log.blocks.find((b) => b.type === 'worked')
     expect(worked && worked.type === 'worked' && worked.events.some((e) => e.kind === 'edit')).toBe(true)
   })
   it('scorer runs show a short classification log, and their sub-run carries the score', () => {
     const judge = topLevelRuns.find((r) => r.source === 'RUN_SCORER' && r.title.endsWith('pr-quality'))!
-    const log = buildRunLog(judge, DEMO_START)
+    const log = buildRunLog(judge, CLOCK_START)
     expect(log.blocks.map((b) => b.type)).toEqual(['request', 'score'])
     const target = getRun(judge.metadata.source_ref!)!
     const impl = childrenOf(target).find((c) => c.executor === 'implementer')

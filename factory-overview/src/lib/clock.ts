@@ -2,16 +2,16 @@
 // All relative times ("5 minutes ago") are computed from this clock, never from Date.now().
 import { useEffect, useState } from 'react'
 
-export const DEMO_START = Date.UTC(2026, 10, 1, 12, 0, 0)
+export const CLOCK_START = Date.UTC(2026, 10, 1, 12, 0, 0)
 const loadedAt = Date.now()
 
-export const demoNow = () => DEMO_START + (Date.now() - loadedAt)
+export const clockNow = () => CLOCK_START + (Date.now() - loadedAt)
 
 // Re-renders every `intervalMs` with the current demo time.
 export function useNow(intervalMs = 30_000) {
-  const [now, setNow] = useState(demoNow)
+  const [now, setNow] = useState(clockNow)
   useEffect(() => {
-    const id = setInterval(() => setNow(demoNow()), intervalMs)
+    const id = setInterval(() => setNow(clockNow()), intervalMs)
     return () => clearInterval(id)
   }, [intervalMs])
   return now

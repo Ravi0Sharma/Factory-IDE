@@ -3,11 +3,11 @@
 //! reply, one "Launched 1 worker" block per stage, the stage row, the "Worked for" events and the final answer.
 //! Sub-runs get the worker's own log (commands, edits, reads, reasoning) instead.
 //!
-//! `logs` holds every run's log at `now = DEMO_START`; a score block's `target` is a run id. The demo extends the
+//! `logs` holds every run's log at `now = CLOCK_START`; a score block's `target` is a run id. The demo extends the
 //! open ends of live runs to its own clock. `workerTasks`/`reviewTasks` and `repoOf` back `workerTask()` and `repoOf()`.
 mod events;
 
-use super::rng::{DEMO_START_MS, Rng, hash_of, js_round, parse};
+use super::rng::{CLOCK_START_MS, Rng, hash_of, js_round, parse};
 use super::run_extras::score_of;
 use super::runs::{self, Run, agent, children_of};
 use events::{foreman_events, storefront_tests, worker_events};
@@ -530,7 +530,7 @@ pub fn data() -> Value {
         "workerTasks": record(LANE_ORDER.into_iter().zip(AGENT_TASKS)),
         "reviewTasks": review_tasks,
         "repoOf": all.iter().map(|r| (r.run_id.clone(), Value::from(repo_of(r)))).collect::<Map<_, _>>(),
-        "logs": all.iter().map(|r| (r.run_id.clone(), build_run_log(r, DEMO_START_MS))).collect::<Map<_, _>>(),
+        "logs": all.iter().map(|r| (r.run_id.clone(), build_run_log(r, CLOCK_START_MS))).collect::<Map<_, _>>(),
     })
 }
 

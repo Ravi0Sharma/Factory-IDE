@@ -7,7 +7,7 @@ import { useFake } from '@/api/client'
 import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '@/components/menu'
 import { Button, Empty, HelpTip, IconButton, LoadingState, Pill, Segmented, Skeleton } from '@/components/ui'
 import { improvementRun, improvements, totalImprovementCost, type Improvement } from '@/data/improvements'
-import { addDays, demoToday } from '@/data/metrics'
+import { addDays, clockToday } from '@/data/metrics'
 import { relativeTime, usd } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { useListParam, useQueryParam } from '@/lib/url'
@@ -25,7 +25,7 @@ function Overview() {
   const pending = proposals.filter((i) => i.status === 'Open').length
   const rejected = proposals.length - approved - pending
   const costData = useMemo(() => {
-    const today = demoToday()
+    const today = clockToday()
     return Array.from({ length: 30 }, (_, k) => {
       const date = addDays(today, k - 29)
       const day = improvements.filter((i) => i.createdAt.slice(0, 10) === date).reduce((a, i) => a + i.cost, 0)
@@ -136,7 +136,7 @@ export default function SelfImprovement() {
   const { data, isLoading, error } = useFake(['improvements'], () => improvements)
   const list = data ?? []
   const counts = { review: list.filter((i) => i.status === 'Open').length, approved: list.filter((i) => i.status === 'Approved').length, all: list.length }
-  const since = created === '7d' ? addDays(demoToday(), -7) : created === '30d' ? addDays(demoToday(), -30) : ''
+  const since = created === '7d' ? addDays(clockToday(), -7) : created === '30d' ? addDays(clockToday(), -30) : ''
   const visible = list.filter((i) =>
     (tab === 'all' || (tab === 'approved' ? i.status === 'Approved' : i.status === 'Open'))
     && (!q || `${i.title} ${i.problem} ${i.solution}`.toLowerCase().includes(q.toLowerCase()))

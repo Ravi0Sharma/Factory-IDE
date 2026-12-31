@@ -1,7 +1,7 @@
 // Inbox data and grouping (spec: Home → Inbox).
 import { describe, expect, it } from 'vitest'
 import { inboxCountLabel, inboxEntries, inboxItems } from '@/data/inbox'
-import { DEMO_START } from '@/lib/clock'
+import { CLOCK_START } from '@/lib/clock'
 import { greeting, groupEntries, searchEntries } from './inboxLogic'
 
 describe('inbox', () => {
@@ -20,7 +20,7 @@ describe('inbox', () => {
   })
   it('groups entries newest first, every entry in exactly one group', () => {
     const entries = inboxEntries('waiting')
-    const groups = groupEntries(entries, DEMO_START)
+    const groups = groupEntries(entries, CLOCK_START)
     expect(groups.reduce((n, g) => n + g.entries.length, 0)).toBe(7)
     expect(groups[0].key).toBe('today')
     const all = groups.flatMap((g) => g.entries.map((e) => e.at))

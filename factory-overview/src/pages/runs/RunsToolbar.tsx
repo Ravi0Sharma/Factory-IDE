@@ -8,7 +8,7 @@ import { MenuItem, MenuSeparator, popoverClass } from '@/components/menu'
 import { IconButton, Tip } from '@/components/ui'
 import { agents, factory } from '@/data/factory'
 import { people } from '@/data/people'
-import { demoNow } from '@/lib/clock'
+import { clockNow } from '@/lib/clock'
 import { cn } from '@/lib/cn'
 import { AgentIcon, CreatorAvatar } from './components'
 import {
@@ -147,7 +147,7 @@ export function FilterMenu({ p, set }: { p: RunsParams; set: SetParams }) {
           <SearchableSub label="Creator" icon={<User />} placeholder="Search people" selected={p.creator}
             options={[...people.map((x) => ({ id: x.id, label: x.name, icon: <CreatorAvatar creator={x.id} size={16} /> })), { id: 'foreman', label: 'Foreman', icon: <CreatorAvatar creator="foreman" size={16} /> }]}
             onChange={(ids) => set({ creator: ids.length ? ids.join(',') : null })} />
-          <MenuItem icon={<Calendar />} onAction={() => set({ createdOn: p.createdOn || localDate(demoNow()) })}>Created on</MenuItem>
+          <MenuItem icon={<Calendar />} onAction={() => set({ createdOn: p.createdOn || localDate(clockNow()) })}>Created on</MenuItem>
         </AriaMenu>
       </Popover>
     </MenuTrigger>

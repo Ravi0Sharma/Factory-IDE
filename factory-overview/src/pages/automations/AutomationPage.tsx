@@ -9,7 +9,7 @@ import { automationPrompt } from '@/data/definitionFiles'
 import { agent, automations, stages } from '@/data/factory'
 import { topLevelRuns } from '@/data/runs'
 import { totalCost, type Automation } from '@/data/types'
-import { demoNow } from '@/lib/clock'
+import { clockNow } from '@/lib/clock'
 import { duration, formatDateTime, usd } from '@/lib/format'
 import { useQueryParam } from '@/lib/url'
 import { Page } from '@/shell/Page'
@@ -29,7 +29,7 @@ function Chip({ children }: { children: ReactNode }) {
 const Word = ({ children }: { children: ReactNode }) => <span className="text-sm text-fg-2">{children}</span>
 
 // Next weekly run (Mondays 15:00 UTC) after the demo clock.
-function nextMondayAt15(now = demoNow()) {
+function nextMondayAt15(now = clockNow()) {
   const d = new Date(now)
   const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 15, 0))
   while (target.getUTCDay() !== 1 || target.getTime() <= now) target.setUTCDate(target.getUTCDate() + 1)
