@@ -12,9 +12,6 @@ export function goTo(path: string) {
   else window.location.assign(path)
 }
 
-// Back to the AgentIde main window (the renderer's index.html one level up).
-export const AGENTIDE_HOME = '../index.html'
-
 // Internal links (also target="_blank" demo destinations) stay inside the window in desktop mode.
 export function installDesktopLinks() {
   if (!IN_DESKTOP) return

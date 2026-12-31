@@ -1,6 +1,4 @@
-// 56 px demo banner fixed at the top of every page (own brand colour, same in light and dark).
-import { ArrowLeft } from 'lucide-react'
-import { AGENTIDE_HOME, IN_DESKTOP } from '@/lib/desktop'
+// 56 px demo banner on top of the web build. Inside AgentIde the factory is a workspace view without it.
 import { externalLinks } from './paths'
 import { useTour } from './context'
 
@@ -8,11 +6,6 @@ export function Banner() {
   const tour = useTour()
   return (
     <div className="flex h-14 shrink-0 items-center gap-4 bg-banner px-6 text-sm text-banner-fg">
-      {IN_DESKTOP && (
-        <a href={AGENTIDE_HOME} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-2 font-semibold hover:bg-black/5">
-          <ArrowLeft className="size-4" aria-hidden />Back to AgentIde
-        </a>
-      )}
       <p className="min-w-0 flex-1 truncate">
         <strong className="font-semibold">You are looking at a demo factory.</strong>{' '}
         Click around to see how agents take work from request to pull request, or{' '}
