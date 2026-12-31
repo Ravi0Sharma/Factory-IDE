@@ -61,12 +61,12 @@ fn local(url: &tauri::Url) -> bool {
 }
 // The view-only factory demo, built into renderer/factory-overview. AgentIde shows it as a workspace view in a
 // same-origin frame, which reads demo data through the main page's bridge.
-const DEMO_PAGE: &str = "/factory-overview/index.html";
-fn demo_page(url: &tauri::Url) -> bool {
-    app_origin(url) && url.path() == DEMO_PAGE
+const OVERVIEW_PAGE: &str = "/factory-overview/index.html";
+fn overview_page(url: &tauri::Url) -> bool {
+    app_origin(url) && url.path() == OVERVIEW_PAGE
 }
 fn navigable(url: &tauri::Url) -> bool {
-    local(url) || demo_page(url)
+    local(url) || overview_page(url)
 }
 #[tauri::command]
 fn demo(window: tauri::WebviewWindow, method: String) -> Result<Value, String> {
