@@ -13,10 +13,10 @@ work/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 
-# built from factory-demo
-desktop/renderer/factory-demo/
-factory-demo/node_modules/
-factory-demo/dist/
-factory-demo/src/data/dataset.json
+# built from factory-overview
+desktop/renderer/factory-overview/
+factory-overview/node_modules/
+factory-overview/dist/
+factory-overview/src/data/dataset.json
 !desktop/src-tauri/src/demo/definition/**
-factory-demo/src/data/dataset.json.tmp
+factory-overview/src/data/dataset.json.tmp

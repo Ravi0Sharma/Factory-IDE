@@ -1,4 +1,4 @@
-//! Small run-page tables, formerly in `factory-demo/src/data/a-runExtras.ts` (dataset key `a-runExtras`):
+//! Small run-page tables, formerly in `factory-overview/src/data/a-runExtras.ts` (dataset key `a-runExtras`):
 //! scorers for the Score run dialog, benchmark suites for Add to benchmark, and the score each scorer run gave.
 //! `scores` is keyed by judge run id; the demo resolves `scorer` (an id) against `scorerList`.
 use super::rng::hash_of;

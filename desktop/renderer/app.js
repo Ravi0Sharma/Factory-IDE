@@ -169,7 +169,7 @@
     setView('factory');
     const view = $('factory-view');
     if (!view.firstElementChild) {
-      view.appendChild(h('iframe', { src: 'factory-demo/index.html', title: 'Factory overview' }));
+      view.appendChild(h('iframe', { src: 'factory-overview/index.html', title: 'Factory overview' }));
     }
   }
 

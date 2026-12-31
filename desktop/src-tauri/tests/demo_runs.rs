@@ -1,4 +1,4 @@
-//! The factory demo's run data must match the numbers in `factory-demo/docs/SPEC.md` (Exempeldata).
+//! The factory demo's run data must match the numbers in `factory-overview/docs/SPEC.md` (Exempeldata).
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::process::Command;

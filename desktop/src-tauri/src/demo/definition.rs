@@ -1,5 +1,5 @@
 //! The demo factory's definition files (factory.yaml, agents, automations, scorers, …), formerly
-//! inlined in `factory-demo/src/data/definitionFiles.ts`. Each file lives under `definition/` as-is.
+//! inlined in `factory-overview/src/data/definitionFiles.ts`. Each file lives under `definition/` as-is.
 use serde_json::{Value, json};
 
 const FILES: &[(&str, &str)] = &[

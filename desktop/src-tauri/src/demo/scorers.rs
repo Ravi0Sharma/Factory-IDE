@@ -1,4 +1,4 @@
-//! Scorers, formerly hard-coded in `factory-demo/src/data/scorers.ts` (dataset key `scorers`). Spec: Exempeldata →
+//! Scorers, formerly hard-coded in `factory-overview/src/data/scorers.ts` (dataset key `scorers`). Spec: Exempeldata →
 //! Bedömare. AI judges that grade finished runs. All have pass threshold 1 and the judge model GPT-5.6 Luna; the UI
 //! shows the model field empty (quirk kept). Daily figures and judge-run lists are computed by the demo.
 use serde_json::{Value, json};

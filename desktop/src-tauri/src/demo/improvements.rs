@@ -1,4 +1,4 @@
-//! Self-improvement, formerly in `factory-demo/src/data/improvements.ts` (dataset key `improvements`). Spec:
+//! Self-improvement, formerly in `factory-overview/src/data/improvements.ts` (dataset key `improvements`). Spec:
 //! Exempeldata → Förbättringsförslag. Suggestions the factory made from failed scores, plus three analyses that
 //! found nothing to change. Each suggestion is a branch with a small diff to review; `diffLines` holds those
 //! diffs (keyed by suggestion id) against the factory definition files.

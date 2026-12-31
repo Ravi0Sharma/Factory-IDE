@@ -17,7 +17,7 @@ The TypeScript in `src/data` only holds types, lookups and view helpers.
 npm run dev            # browser dev server (writes the dataset first)
 npm test               # vitest
 npm run typecheck
-npm run build:desktop  # builds into ../desktop/renderer/factory-demo
+npm run build:desktop  # builds into ../desktop/renderer/factory-overview
 ```
 
 In AgentIde it opens in the workspace with **Factory overview** in the project sidebar or the factory icon in the title bar. `npm start` in `desktop/` builds it first.

@@ -1,4 +1,4 @@
-//! Checks the factory demo dataset against the numbers in `factory-demo/docs/SPEC.md`
+//! Checks the factory demo dataset against the numbers in `factory-overview/docs/SPEC.md`
 //! (Mätserier, Benchmarks, Blueprint and the factory definition).
 use serde_json::Value;
 

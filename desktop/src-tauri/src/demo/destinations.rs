@@ -1,4 +1,4 @@
-//! Content for the demo pages that external links land on, formerly in `factory-demo/src/data/b-destinations.ts`
+//! Content for the demo pages that external links land on, formerly in `factory-overview/src/data/b-destinations.ts`
 //! (dataset key `b-destinations`). `changedFiles` is keyed by pull request number and `prSummaries` by
 //! `"<run_id>#<number>"`, for every run that carries a pull request. Resolving a destination id stays in the demo.
 use super::rng::{Rng, js_round};

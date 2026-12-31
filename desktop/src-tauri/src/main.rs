@@ -59,9 +59,9 @@ fn app_origin(url: &tauri::Url) -> bool {
 fn local(url: &tauri::Url) -> bool {
     app_origin(url) && matches!(url.path(), "" | "/" | "/index.html")
 }
-// The view-only factory demo, built into renderer/factory-demo. AgentIde shows it as a workspace view in a
+// The view-only factory demo, built into renderer/factory-overview. AgentIde shows it as a workspace view in a
 // same-origin frame, which reads demo data through the main page's bridge.
-const DEMO_PAGE: &str = "/factory-demo/index.html";
+const DEMO_PAGE: &str = "/factory-overview/index.html";
 fn demo_page(url: &tauri::Url) -> bool {
     app_origin(url) && url.path() == DEMO_PAGE
 }

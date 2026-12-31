@@ -1,4 +1,4 @@
-//! Inbox, formerly built in `factory-demo/src/data/inbox.ts` (dataset key `inbox`). Spec: Home → Inbox,
+//! Inbox, formerly built in `factory-overview/src/data/inbox.ts` (dataset key `inbox`). Spec: Home → Inbox,
 //! Datamodell → Inbox-post. Ships the worker questions (by run title) and the seven notifications waiting on
 //! the signed-in user; the demo keeps the filter pills (Active, Complete, Blocked, Failed) as filters.
 use super::runs::{self, Run};

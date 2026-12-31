@@ -1,4 +1,4 @@
-//! Labels for the benchmark suite and results pages, formerly in `factory-demo/src/data/b-benchmarks.ts`
+//! Labels for the benchmark suite and results pages, formerly in `factory-overview/src/data/b-benchmarks.ts`
 //! (dataset key `b-benchmarks`). The demo adds each axis's value getter and formatter by id.
 use serde_json::{Value, json};
 

@@ -1,5 +1,5 @@
 //! Blueprint stage order, transition rule expressions and stage prompts, formerly in
-//! `factory-demo/src/data/a-blueprint.ts` (dataset key `a-blueprint`). Coordinates and paths are in `factory`.
+//! `factory-overview/src/data/a-blueprint.ts` (dataset key `a-blueprint`). Coordinates and paths are in `factory`.
 use serde_json::{Value, json};
 
 /// Order used for Tab, the Navigation tree and the Overview list.

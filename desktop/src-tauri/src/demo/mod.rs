@@ -1,5 +1,5 @@
 //! View-only factory demo: every piece of demo content (factory, runs, logs, metrics, benchmarks,
-//! settings and the factory definition files) is generated here and served to `factory-demo/`
+//! settings and the factory definition files) is generated here and served to `factory-overview/`
 //! through the `demo` Tauri command. `src/bin/demo_dataset.rs` writes the same dataset as JSON
 //! for the demo's browser dev server and tests.
 //!
