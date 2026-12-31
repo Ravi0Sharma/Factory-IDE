@@ -539,7 +539,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn live_runs_have_children_so_the_demo_can_extend_them() {
+    fn live_runs_have_children_so_the_factory_can_extend_them() {
         // The demo only moves the open ends of live logs; a live run without children would need new random draws.
         for run in runs::top_level().iter().filter(|r| r.state == "INPROGRESS") {
             assert!(!run.children.is_empty(), "{} has no children", run.run_id);
