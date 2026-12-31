@@ -3,7 +3,7 @@ name: AgentIde
 alias: agentide
 description: >-
   Turns Slack requests and Linear issues into reviewed pull requests
-  for the Acme storefront, payments API and mobile app.
+  for the AgentIde storefront, payments API and mobile app.
 credentialStrategy: per-factory
 codeForges:
   - provider: github

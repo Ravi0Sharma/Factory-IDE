@@ -107,7 +107,7 @@
    "group": "Communication",
    "connected": true,
    "description": "Take requests from channels and reply in threads.",
-   "detail": "Acme workspace · #eng-requests"
+   "detail": "AgentIde workspace · #eng-requests"
   },
   {
    "id": "linear",

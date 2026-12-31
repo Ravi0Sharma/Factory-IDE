@@ -19,8 +19,8 @@ fn file_pool(repo: &str) -> &'static [&'static str] {
         "mobile-app" => &[
             "android/app/src/main/java/com/acme/cart/CartViewModel.kt",
             "android/app/src/main/java/com/acme/address/AddressForm.kt",
-            "ios/Acme/Push/PushPrompt.swift",
-            "ios/Acme/Checkout/AddressView.swift",
+            "ios/AgentIde/Push/PushPrompt.swift",
+            "ios/AgentIde/Checkout/AddressView.swift",
             "android/app/src/test/java/com/acme/cart/CartRotationTest.kt",
         ],
         _ => &[

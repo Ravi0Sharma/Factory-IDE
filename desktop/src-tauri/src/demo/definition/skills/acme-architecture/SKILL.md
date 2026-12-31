@@ -1,9 +1,9 @@
 ---
 name: acme-architecture
-description: Map of Acme's services and who owns them.
+description: Map of AgentIde's services and who owns them.
 ---
 
-# Acme architecture
+# AgentIde architecture
 
 | Service | Repository | Owner |
 | --- | --- | --- |

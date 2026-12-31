@@ -39,7 +39,7 @@ fn files(repo: &str) -> &'static [&'static str] {
         ],
         "mobile-app" => &[
             "android/app/src/main/java/com/acme/cart/CartViewModel.kt",
-            "ios/Acme/Checkout/AddressFormView.swift",
+            "ios/AgentIde/Checkout/AddressFormView.swift",
             "android/app/src/main/java/com/acme/push/DeepLinkRouter.kt",
         ],
         _ => &[

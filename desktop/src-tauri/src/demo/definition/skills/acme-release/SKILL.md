@@ -1,9 +1,9 @@
 ---
 name: acme-release
-description: How Acme ships web and mobile releases.
+description: How AgentIde ships web and mobile releases.
 ---
 
-# Releasing at Acme
+# Releasing at AgentIde
 
 - The storefront deploys from `main` several times a day.
 - The payments API deploys behind a canary that takes 30 minutes.

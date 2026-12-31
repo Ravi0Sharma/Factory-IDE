@@ -1,9 +1,9 @@
 ---
 name: acme-slack-etiquette
-description: How the factory writes in Acme's Slack channels.
+description: How the factory writes in AgentIde's Slack channels.
 ---
 
-# Slack etiquette at Acme
+# Slack etiquette at AgentIde
 
 - Reply in the thread, never in the channel.
 - React with :eyes: when you pick something up, and :rocket: when it ships.

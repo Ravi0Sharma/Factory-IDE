@@ -6,7 +6,7 @@
   "name": "AgentIde",
   "alias": "agentide",
   "handle": "@agentide",
-  "description": "Turns Slack requests and Linear issues into reviewed pull requests for the Acme storefront, payments API and mobile app.",
+  "description": "Turns Slack requests and Linear issues into reviewed pull requests for the AgentIde storefront, payments API and mobile app.",
   "created_at": "2026-03-02T09:14:00Z",
   "created_by": "maya",
   "default_model": "Claude Sonnet 5.5 (high)",
@@ -609,7 +609,7 @@
   },
   {
    "id": "acme-docs",
-   "name": "Acme internal docs",
+   "name": "AgentIde internal docs",
    "description": "Architecture notes and runbooks",
    "managed": false
   }
