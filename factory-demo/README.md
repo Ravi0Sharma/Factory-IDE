@@ -20,4 +20,4 @@ npm run typecheck
 npm run build:desktop  # builds into ../desktop/renderer/factory-demo
 ```
 
-Open it in AgentIde with **Factory demo** in the title bar. `npm start` in `desktop/` builds it first.
+In AgentIde it opens in the workspace with **Factory overview** in the project sidebar or the factory icon in the title bar. `npm start` in `desktop/` builds it first.
