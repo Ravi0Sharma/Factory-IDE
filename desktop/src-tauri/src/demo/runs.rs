@@ -969,7 +969,7 @@ fn agent_config(id: &str) -> AgentConfig {
     AgentConfig {
         name,
         model_id: model,
-        environment_id: "env_acme_default".into(),
+        environment_id: "env_agentide_default".into(),
         runner_id: if runner.contains('8') {
             "cloud-linux-large"
         } else {

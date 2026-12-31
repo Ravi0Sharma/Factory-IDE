@@ -43,7 +43,7 @@ function TriggerSentence({ a }: { a: Automation }) {
     case 'linear':
       return <><Word>When the label</Word><Chip>factory</Chip><Word>is</Word><Chip>added to an issue</Chip><Word>in team</Word><Chip>Engineering</Chip></>
     case 'github':
-      return <><Word>When a review is requested from</Word><Chip>acme-factory</Chip><Word>in</Word><Chip>3 repositories</Chip></>
+      return <><Word>When a review is requested from</Word><Chip>agentide-factory</Chip><Word>in</Word><Chip>3 repositories</Chip></>
     case 'schedule':
       return (
         <>

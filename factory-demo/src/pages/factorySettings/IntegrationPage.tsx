@@ -44,7 +44,7 @@ function GitHub() {
         <ul className="list-disc space-y-1 pl-5 text-sm text-fg-2">
           <li>Mention <code className="rounded bg-surface-2 px-1 font-mono text-xs">{factory.handle}</code> in a pull request comment to ask for changes or a review.</li>
           <li>Add the <code className="rounded bg-surface-2 px-1 font-mono text-xs">factory</code> label to an issue to have it picked up as new work.</li>
-          <li>Request a review from <code className="rounded bg-surface-2 px-1 font-mono text-xs">acme-factory</code> to start the Pull request review automation.</li>
+          <li>Request a review from <code className="rounded bg-surface-2 px-1 font-mono text-xs">agentide-factory</code> to start the Pull request review automation.</li>
         </ul>
       </SettingsCard>
       <SettingsCard className={card} title="Repositories" description={`${githubRepos.length} repositories the factory can read and open pull requests in.`}>

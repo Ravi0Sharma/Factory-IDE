@@ -115,9 +115,9 @@ export function FilterMenu({ p, set }: { p: RunsParams; set: SetParams }) {
           <SubmenuTrigger delay={120}>
             <MenuItem icon={<Factory />}>Factory</MenuItem>
             <SubPopover className="w-56">
-              <AriaMenu aria-label="Factory" selectionMode="multiple" shouldCloseOnSelect={false} selectedKeys={p.inFactory ? ['acme'] : []} className="outline-none"
+              <AriaMenu aria-label="Factory" selectionMode="multiple" shouldCloseOnSelect={false} selectedKeys={p.inFactory ? ['agentide'] : []} className="outline-none"
                 onSelectionChange={(k) => set({ factory_uid: k !== 'all' && [...k].length ? factory.uid : null })}>
-                <MenuItem id="acme">{factory.name}</MenuItem>
+                <MenuItem id="agentide">{factory.name}</MenuItem>
               </AriaMenu>
             </SubPopover>
           </SubmenuTrigger>

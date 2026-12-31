@@ -22,8 +22,8 @@ secrets:
 mcpServers:
   - name: sentry
     url: https://mcp.sentry.example/sse
-  - name: acme-docs
-    url: https://docs.acme.example/mcp
+  - name: agentide-docs
+    url: https://docs.agentide.example/mcp
 integrations:
   slack:
     threadReplyMode: auto-respond

@@ -11,7 +11,7 @@ fn test_command(repo: &str) -> (&'static str, &'static str) {
     match repo {
         "payments-api" => (
             "go test ./internal/...",
-            "ok  \tacme.example/payments-api/internal/charges\t1.842s\nok  \tacme.example/payments-api/internal/webhooks\t0.913s\nok  \tacme.example/payments-api/internal/refunds\t0.402s",
+            "ok  \tagentide.example/payments-api/internal/charges\t1.842s\nok  \tagentide.example/payments-api/internal/webhooks\t0.913s\nok  \tagentide.example/payments-api/internal/refunds\t0.402s",
         ),
         "mobile-app" => (
             "./gradlew :app:testDebugUnitTest",
@@ -329,7 +329,7 @@ pub fn worker_events(run: &Run, parent: &Run, rnd: &mut Rng) -> Vec<Value> {
         ev.push(json!({ "kind": "reasoning", "id": format!("{id}-t2"), "text": "Tests pass and the change is limited to what was asked. No secrets or personal data are logged.", "seconds": rnd.int(3, 9) }));
     }
     if run.executor == "planner" {
-        ev.push(json!({ "kind": "read", "id": format!("{id}-r2"), "path": "skills/acme-architecture/SKILL.md", "excerpt": "Payments changes go behind a feature flag.\nMigrations run before the code that needs them.", "seconds": 2 }));
+        ev.push(json!({ "kind": "read", "id": format!("{id}-r2"), "path": "skills/agentide-architecture/SKILL.md", "excerpt": "Payments changes go behind a feature flag.\nMigrations run before the code that needs them.", "seconds": 2 }));
     }
     ev
 }

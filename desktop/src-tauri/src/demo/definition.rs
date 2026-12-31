@@ -10,8 +10,8 @@ const FILES: &[(&str, &str)] = &[
         include_str!("definition/agents/foreman/agent.md"),
     ),
     (
-        "agents/foreman/skills/acme-slack-etiquette/SKILL.md",
-        include_str!("definition/agents/foreman/skills/acme-slack-etiquette/SKILL.md"),
+        "agents/foreman/skills/agentide-slack-etiquette/SKILL.md",
+        include_str!("definition/agents/foreman/skills/agentide-slack-etiquette/SKILL.md"),
     ),
     (
         "agents/implementer/agent.md",
@@ -26,8 +26,8 @@ const FILES: &[(&str, &str)] = &[
         include_str!("definition/agents/reviewer/agent.md"),
     ),
     (
-        "agents/reviewer/skills/acme-security-review/SKILL.md",
-        include_str!("definition/agents/reviewer/skills/acme-security-review/SKILL.md"),
+        "agents/reviewer/skills/agentide-security-review/SKILL.md",
+        include_str!("definition/agents/reviewer/skills/agentide-security-review/SKILL.md"),
     ),
     (
         "agents/triage/agent.md",
@@ -118,16 +118,16 @@ const FILES: &[(&str, &str)] = &[
         include_str!("definition/scorers/triage-clarity/scorer.md"),
     ),
     (
-        "skills/acme-architecture/SKILL.md",
-        include_str!("definition/skills/acme-architecture/SKILL.md"),
+        "skills/agentide-architecture/SKILL.md",
+        include_str!("definition/skills/agentide-architecture/SKILL.md"),
     ),
     (
-        "skills/acme-release/SKILL.md",
-        include_str!("definition/skills/acme-release/SKILL.md"),
+        "skills/agentide-release/SKILL.md",
+        include_str!("definition/skills/agentide-release/SKILL.md"),
     ),
     (
-        "skills/acme-testing/SKILL.md",
-        include_str!("definition/skills/acme-testing/SKILL.md"),
+        "skills/agentide-testing/SKILL.md",
+        include_str!("definition/skills/agentide-testing/SKILL.md"),
     ),
     (
         "webhooks/deploy-failures.yaml",

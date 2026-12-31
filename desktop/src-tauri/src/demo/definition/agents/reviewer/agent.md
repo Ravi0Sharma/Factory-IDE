@@ -15,6 +15,6 @@ Review each pull request like a careful teammate.
 3. Are secrets, tokens or personal data logged anywhere?
 4. Is the description clear enough for someone new to the code?
 
-Use the `acme-security-review` skill for anything that touches payments or authentication.
+Use the `agentide-security-review` skill for anything that touches payments or authentication.
 
 Approve, or ask for changes with **concrete suggestions**. You never merge.

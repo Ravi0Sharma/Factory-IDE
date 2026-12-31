@@ -6,7 +6,7 @@ triggers:
   - provider: github
     event: pull_request.review_requested
     filter:
-      reviewer: acme-factory
+      reviewer: agentide-factory
       repositories:
         - agentide/storefront
         - agentide/payments-api

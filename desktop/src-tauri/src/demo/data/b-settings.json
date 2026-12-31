@@ -382,7 +382,7 @@
    "id": "slack",
    "name": "Slack",
    "connected": true,
-   "account": "maya.chen@acme.example"
+   "account": "maya.chen@agentide.example"
   },
   {
    "id": "linear",

@@ -38,9 +38,9 @@ fn files(repo: &str) -> &'static [&'static str] {
             "internal/ledger/rounding.go",
         ],
         "mobile-app" => &[
-            "android/app/src/main/java/com/acme/cart/CartViewModel.kt",
+            "android/app/src/main/java/com/agentide/cart/CartViewModel.kt",
             "ios/AgentIde/Checkout/AddressFormView.swift",
-            "android/app/src/main/java/com/acme/push/DeepLinkRouter.kt",
+            "android/app/src/main/java/com/agentide/push/DeepLinkRouter.kt",
         ],
         _ => &[
             "src/checkout/CheckoutSummary.tsx",

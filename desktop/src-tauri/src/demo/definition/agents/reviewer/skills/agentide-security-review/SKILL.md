@@ -1,5 +1,5 @@
 ---
-name: acme-security-review
+name: agentide-security-review
 description: Security checklist for payments and authentication changes.
 ---
 

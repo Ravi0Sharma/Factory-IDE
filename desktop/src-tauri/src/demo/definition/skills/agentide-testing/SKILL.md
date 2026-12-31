@@ -1,5 +1,5 @@
 ---
-name: acme-testing
+name: agentide-testing
 description: Test commands and profiles for each repository.
 ---
 

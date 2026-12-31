@@ -1,5 +1,5 @@
 ---
-name: acme-slack-etiquette
+name: agentide-slack-etiquette
 description: How the factory writes in AgentIde's Slack channels.
 ---
 

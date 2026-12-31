@@ -37,8 +37,8 @@ export default function NewRun() {
                   {selected ? <><FactoryMark size={16} />{factory.name}</> : 'Choose a factory'}<ChevronDown className="size-3.5 text-fg-muted" />
                 </AriaButton>
                 <Popover placement="bottom start" offset={4} className={cn(popoverClass, 'w-60')}>
-                  <AriaMenu aria-label="Factory" className="outline-none" onAction={(k) => setUid(k === 'acme' ? factory.uid : null)}>
-                    <AriaMenuItem id="acme" textValue={factory.name} className="flex h-8 items-center gap-2 rounded px-2 outline-none data-[focused]:bg-surface-2">
+                  <AriaMenu aria-label="Factory" className="outline-none" onAction={(k) => setUid(k === 'agentide' ? factory.uid : null)}>
+                    <AriaMenuItem id="agentide" textValue={factory.name} className="flex h-8 items-center gap-2 rounded px-2 outline-none data-[focused]:bg-surface-2">
                       <FactoryMark size={16} /><span className="flex-1">{factory.name}</span>{selected && <Check className="size-4" />}
                     </AriaMenuItem>
                     <AriaMenuItem id="none" textValue="No factory" className="flex h-8 items-center gap-2 rounded px-2 text-fg-2 outline-none data-[focused]:bg-surface-2">

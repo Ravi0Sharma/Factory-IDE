@@ -17,11 +17,11 @@ fn file_pool(repo: &str) -> &'static [&'static str] {
             "cmd/server/main.go",
         ],
         "mobile-app" => &[
-            "android/app/src/main/java/com/acme/cart/CartViewModel.kt",
-            "android/app/src/main/java/com/acme/address/AddressForm.kt",
+            "android/app/src/main/java/com/agentide/cart/CartViewModel.kt",
+            "android/app/src/main/java/com/agentide/address/AddressForm.kt",
             "ios/AgentIde/Push/PushPrompt.swift",
             "ios/AgentIde/Checkout/AddressView.swift",
-            "android/app/src/test/java/com/acme/cart/CartRotationTest.kt",
+            "android/app/src/test/java/com/agentide/cart/CartRotationTest.kt",
         ],
         _ => &[
             "src/checkout/CheckoutSummary.tsx",

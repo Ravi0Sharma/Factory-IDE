@@ -1,5 +1,5 @@
 ---
-name: acme-release
+name: agentide-release
 description: How AgentIde ships web and mobile releases.
 ---
 

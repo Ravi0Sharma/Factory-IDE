@@ -45,7 +45,7 @@
    "mcps": [],
    "secrets": [],
    "skills": [
-    "acme-slack-etiquette"
+    "agentide-slack-etiquette"
    ],
    "harness": "AgentIde",
    "host": "Cloud",
@@ -107,7 +107,7 @@
    "mcps": [],
    "secrets": [],
    "skills": [
-    "acme-security-review"
+    "agentide-security-review"
    ],
    "harness": "AgentIde",
    "host": "Cloud",
@@ -146,7 +146,7 @@
    "stage": "review",
    "trigger": {
     "provider": "github",
-    "summary": "Review requested from acme-factory in 3 repositories"
+    "summary": "Review requested from agentide-factory in 3 repositories"
    },
    "enabled": true,
    "last_run": "2026-10-31T15:25:00Z"
@@ -608,7 +608,7 @@
    "managed": false
   },
   {
-   "id": "acme-docs",
+   "id": "agentide-docs",
    "name": "AgentIde internal docs",
    "description": "Architecture notes and runbooks",
    "managed": false

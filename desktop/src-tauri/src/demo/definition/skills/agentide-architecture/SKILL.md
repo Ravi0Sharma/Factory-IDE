@@ -1,5 +1,5 @@
 ---
-name: acme-architecture
+name: agentide-architecture
 description: Map of AgentIde's services and who owns them.
 ---
 
