@@ -809,7 +809,7 @@ impl Generator {
             .map(String::from),
             source_ref: match source {
                 "SLACK" => Some("#eng-requests".to_string()),
-                "LINEAR" => Some(format!("ACME-{}", 300 + (c % 260))),
+                "LINEAR" => Some(format!("AIDE-{}", 300 + (c % 260))),
                 _ => None,
             },
         };

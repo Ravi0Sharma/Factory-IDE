@@ -252,7 +252,7 @@ pub fn foreman_events(
             None if last && run.state == "SUCCEEDED" => super::final_for(run),
             None => format!("{a} has stopped. Details are in the run."),
         };
-        ev.push(json!({ "kind": "linear", "id": format!("{idp}-lin"), "issue": source_ref.unwrap_or("ACME-482"), "text": text, "seconds": rnd.int(1, 3) }));
+        ev.push(json!({ "kind": "linear", "id": format!("{idp}-lin"), "issue": source_ref.unwrap_or("AIDE-482"), "text": text, "seconds": rnd.int(1, 3) }));
     }
     if run.source == "SLACK" {
         let succeeded = run.state == "SUCCEEDED";

@@ -54,7 +54,7 @@ export type Run = {
   started_at: string
   duration_s: number
   request_usage: { inference_cost_usd: number; compute_cost_usd: number; platform_cost_usd: number; total_tokens: number }
-  metadata: { automation_id?: string; source_ref?: string } // source_ref: "ACME-482" or "#eng-requests"
+  metadata: { automation_id?: string; source_ref?: string } // source_ref: "AIDE-482" or "#eng-requests"
   artifacts: { prs: PullRequest[]; media: Media[] }
   preferences: { archived: boolean; unread: boolean; pinned: boolean }
   stage: StageId // last stage reached (blueprint position: completed runs sit at 'end')
