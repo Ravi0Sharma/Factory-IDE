@@ -7,13 +7,13 @@ description: >-
 credentialStrategy: per-factory
 codeForges:
   - provider: github
-    organization: acme-eng
+    organization: agentide
 repositories:
-  - name: acme-eng/storefront
+  - name: agentide/storefront
     description: Web storefront
-  - name: acme-eng/payments-api
+  - name: agentide/payments-api
     description: Payments service in Go
-  - name: acme-eng/mobile-app
+  - name: agentide/mobile-app
     description: iOS and Android apps
 secrets:
   - NPM_READ_TOKEN

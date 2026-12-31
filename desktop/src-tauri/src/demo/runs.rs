@@ -786,7 +786,7 @@ impl Generator {
         let prs = match s.pr {
             Some((number, status)) => vec![PullRequest {
                 number,
-                repo: format!("acme-eng/{repo}"),
+                repo: format!("agentide/{repo}"),
                 branch: branch_for(&s.title),
                 status: status.to_string(),
                 title: strip_review_prefix(&s.title, ""),

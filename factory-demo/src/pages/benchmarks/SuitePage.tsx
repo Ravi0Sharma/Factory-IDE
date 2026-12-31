@@ -111,7 +111,7 @@ function TaskPanel({ task, onClose }: { task: BenchTask; onClose: () => void }) 
           <h3 className="mb-1.5 font-semibold">Pinned repositories</h3>
           <ul className="space-y-1">
             {task.repos.map((r) => (
-              <li key={r}><a href={paths.destination(`repo-${r.replace('acme-eng/', '')}`)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-mono text-xs text-accent-600 hover:underline"><FolderGit2 className="size-3.5" />{r}</a></li>
+              <li key={r}><a href={paths.destination(`repo-${r.replace('agentide/', '')}`)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-mono text-xs text-accent-600 hover:underline"><FolderGit2 className="size-3.5" />{r}</a></li>
             ))}
           </ul>
         </section>

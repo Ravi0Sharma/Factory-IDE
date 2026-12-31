@@ -57,7 +57,7 @@ function GitHub() {
           <ul className="divide-y divide-line rounded-lg border border-line bg-page">
             {repos.map((r) => (
               <li key={r.name}>
-                <a href={paths.destination(`repo-${r.name.replace('acme-eng/', '')}`)} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface">
+                <a href={paths.destination(`repo-${r.name.replace('agentide/', '')}`)} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface">
                   <FolderGit2 className="size-4 text-fg-muted" />
                   <span className="min-w-0 flex-1"><span className="block font-mono text-sm">{r.name}</span><span className="block text-xs text-fg-2">{r.language} · {r.visibility} · active {relativeTime(r.lastActivity)}</span></span>
                   <ExternalLink className="size-3.5 text-fg-muted" />

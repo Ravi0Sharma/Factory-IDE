@@ -81,7 +81,7 @@ fn v8_random_sort<T: Copy>(list: &mut [T], rnd: &mut Rng) {
 
 fn changed_files(pr: &PullRequest) -> Value {
     let mut rnd = Rng::new(u32::try_from(pr.number).expect("positive PR number"));
-    let mut pool = file_pool(pr.repo.strip_prefix("acme-eng/").unwrap_or(&pr.repo)).to_vec();
+    let mut pool = file_pool(pr.repo.strip_prefix("agentide/").unwrap_or(&pr.repo)).to_vec();
     let count = 2 + rnd.int(0, 2) as usize;
     v8_random_sort(&mut pool, &mut rnd);
     let picked = &pool[..count.min(pool.len())];

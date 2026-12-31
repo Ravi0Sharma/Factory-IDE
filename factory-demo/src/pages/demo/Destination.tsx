@@ -106,7 +106,7 @@ function Body({ d }: { d: Dest }) {
       return (
         <>
           <p className="text-xs font-semibold tracking-wide text-fg-muted">REPOSITORY</p>
-          <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold"><SourceMark source="github" className="size-5" />acme-eng/{d.name}</h2>
+          <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold"><SourceMark source="github" className="size-5" />agentide/{d.name}</h2>
           {d.repo && <p className="mt-1 text-sm text-fg-2">{d.repo.kind}</p>}
           <Section title="Recent pull requests from the factory"><RunLinks runs={d.runs} /></Section>
           <RealNote>In a real factory this opens the repository on your Git provider.</RealNote>

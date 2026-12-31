@@ -99,7 +99,7 @@
    "group": "Git providers",
    "connected": true,
    "description": "Read code and open pull requests.",
-   "detail": "acme-eng · 3 repositories"
+   "detail": "agentide · 3 repositories"
   },
   {
    "id": "slack",
@@ -142,19 +142,19 @@
  ],
  "githubRepos": [
   {
-   "name": "acme-eng/storefront",
+   "name": "agentide/storefront",
    "language": "TypeScript",
    "visibility": "Private",
    "lastActivity": "2026-11-01T10:48:00Z"
   },
   {
-   "name": "acme-eng/payments-api",
+   "name": "agentide/payments-api",
    "language": "Go",
    "visibility": "Private",
    "lastActivity": "2026-11-01T09:12:00Z"
   },
   {
-   "name": "acme-eng/mobile-app",
+   "name": "agentide/mobile-app",
    "language": "Kotlin and Swift",
    "visibility": "Private",
    "lastActivity": "2026-10-31T16:30:00Z"

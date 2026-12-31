@@ -39,8 +39,8 @@ export function resolveDestination(id: string | undefined): Destination {
   if (m) return { kind: 'slack', channel: m[1], runs: topLevelRuns.filter((r) => r.metadata.source_ref === `#${m![1]}`).slice(0, 5) }
   m = /^repo-(.+)$/.exec(id)
   if (m) {
-    const name = m[1].replace(/^acme-eng\//, '')
-    return { kind: 'repo', name, repo: factory.repositories.find((r) => r.name === `acme-eng/${name}`), runs: topLevelRuns.filter((r) => r.artifacts.prs.some((p) => p.repo === `acme-eng/${name}`)).slice(0, 5) }
+    const name = m[1].replace(/^agentide\//, '')
+    return { kind: 'repo', name, repo: factory.repositories.find((r) => r.name === `agentide/${name}`), runs: topLevelRuns.filter((r) => r.artifacts.prs.some((p) => p.repo === `agentide/${name}`)).slice(0, 5) }
   }
   return { kind: 'unknown', id }
 }

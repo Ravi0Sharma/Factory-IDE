@@ -13,15 +13,15 @@
   "credential_strategy": "per-factory",
   "repositories": [
    {
-    "name": "acme-eng/storefront",
+    "name": "agentide/storefront",
     "kind": "Web"
    },
    {
-    "name": "acme-eng/payments-api",
+    "name": "agentide/payments-api",
     "kind": "Go"
    },
    {
-    "name": "acme-eng/mobile-app",
+    "name": "agentide/mobile-app",
     "kind": "iOS and Android"
    }
   ],

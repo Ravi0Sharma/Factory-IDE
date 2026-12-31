@@ -8,9 +8,9 @@ triggers:
     filter:
       reviewer: acme-factory
       repositories:
-        - acme-eng/storefront
-        - acme-eng/payments-api
-        - acme-eng/mobile-app
+        - agentide/storefront
+        - agentide/payments-api
+        - agentide/mobile-app
 ---
 
 Review the pull request that requested you. Leave one summary comment and inline comments only where they help.

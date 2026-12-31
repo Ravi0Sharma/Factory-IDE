@@ -56,7 +56,7 @@ pub fn repo_of(run: &Run) -> &'static str {
     static MOBILE: OnceLock<Regex> = OnceLock::new();
     static PAYMENTS: OnceLock<Regex> = OnceLock::new();
     if let Some(pr) = run.pr() {
-        return match pr.repo.replacen("acme-eng/", "", 1).as_str() {
+        return match pr.repo.replacen("agentide/", "", 1).as_str() {
             "payments-api" => "payments-api",
             "mobile-app" => "mobile-app",
             _ => "storefront",

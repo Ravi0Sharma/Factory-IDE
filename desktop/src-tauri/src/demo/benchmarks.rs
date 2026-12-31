@@ -26,7 +26,7 @@ const CHECKOUT_TASKS: [Task; 3] = [
             "An end-to-end test covers adding and removing a coupon.",
         ],
         tags: ["ui-state", "storefront"],
-        repo: "acme-eng/storefront",
+        repo: "agentide/storefront",
     },
     Task {
         id: "cart-rounding",
@@ -38,7 +38,7 @@ const CHECKOUT_TASKS: [Task; 3] = [
             "No rounding logic is changed only to satisfy the test.",
         ],
         tags: ["flaky-test", "storefront"],
-        repo: "acme-eng/storefront",
+        repo: "agentide/storefront",
     },
     Task {
         id: "offline-order-history",
@@ -50,7 +50,7 @@ const CHECKOUT_TASKS: [Task; 3] = [
             "A banner says the list may be out of date.",
         ],
         tags: ["offline", "mobile"],
-        repo: "acme-eng/mobile-app",
+        repo: "agentide/mobile-app",
     },
 ];
 
@@ -65,7 +65,7 @@ const PAYMENT_TASKS: [Task; 3] = [
             "Keys expire after 24 hours.",
         ],
         tags: ["payments", "correctness"],
-        repo: "acme-eng/payments-api",
+        repo: "agentide/payments-api",
     },
     Task {
         id: "refund-rate-limit",
@@ -77,7 +77,7 @@ const PAYMENT_TASKS: [Task; 3] = [
             "Limits are tracked per merchant, not globally.",
         ],
         tags: ["payments", "rate-limit"],
-        repo: "acme-eng/payments-api",
+        repo: "agentide/payments-api",
     },
     Task {
         id: "webhook-retry-docs",
@@ -89,7 +89,7 @@ const PAYMENT_TASKS: [Task; 3] = [
             "The page explains how to deduplicate events.",
         ],
         tags: ["docs", "payments"],
-        repo: "acme-eng/payments-api",
+        repo: "agentide/payments-api",
     },
 ];
 
