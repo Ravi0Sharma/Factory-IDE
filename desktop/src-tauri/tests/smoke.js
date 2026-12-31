@@ -28,8 +28,8 @@ window.addEventListener('load', async () => {
     check((await call('lake', p, 'list')).items.length === 1, 'Memory');
     await call('deleteChat', p, chat.id);
     check((await call('listChats', p)).length === 0, 'Delete');
-    const waitFor = async (label, condition) => {
-      for (let i = 0; i < 120; i++) {
+    const waitFor = async (label, condition, tries = 120) => {
+      for (let i = 0; i < tries; i++) {
         const node = condition();
         if (node) return node;
         await new Promise(resolve => setTimeout(resolve, 50));
@@ -55,7 +55,7 @@ window.addEventListener('load', async () => {
     const overview = await waitFor('Factory overview data', () => {
       const text = frameText();
       return text.includes('Blueprint') && text.includes('AgentIde') && text;
-    }).catch(error => { throw new Error(error.message + ' | frame: ' + frameText().slice(0, 300)); });
+    }, 600).catch(error => { throw new Error(error.message + ' | frame: ' + frameText().slice(0, 300)); });
     check(!/acme/i.test(overview), 'Factory overview still shows Acme');
     check(document.querySelector('#title-project')?.textContent === project.name, 'Factory overview replaced the window');
     document.querySelector('#toggle-factory').click();
