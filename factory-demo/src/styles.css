@@ -112,24 +112,25 @@
 }
 
 .dark {
-  --page: #121212;
+  /* AgentIde's dark palette (desktop/renderer/style.css), so the factory reads as part of the app */
+  --page: #141414;
   --surface: #1b1b1b;
-  --surface-2: #2a2a2a;
-  --surface-3: #404040;
-  --rail: rgb(255 255 255 / 0.1);
-  --sidebar: rgb(255 255 255 / 0.05);
-  --fg: #faf9f6;
-  --fg-2: #9d9d9b;
-  --fg-3: #868684;
-  --fg-muted: #6f6e6d;
-  --line: #2a2a2a;
-  --line-field: #404040;
-  --primary: #faf9f6;
-  --primary-fg: #000000;
-  --bp-line: #6f6e6d;
-  --bp-done: #404040;
-  --bp-canvas: #181818;
-  --pixel: #373737;
+  --surface-2: #262626;
+  --surface-3: #353535;
+  --rail: rgb(255 255 255 / 0.07);
+  --sidebar: #1b1b1b;
+  --fg: #f0f0f0;
+  --fg-2: #acacac;
+  --fg-3: #969696;
+  --fg-muted: #7a7a7a;
+  --line: rgb(255 255 255 / 0.07);
+  --line-field: rgb(255 255 255 / 0.15);
+  --primary: #e5e5e5;
+  --primary-fg: #171717;
+  --bp-line: #7a7a7a;
+  --bp-done: #353535;
+  --bp-canvas: #121213;
+  --pixel: #353535;
   color-scheme: dark;
   /* Warmer neutral scale in dark mode */
   --color-neutral-50: #faf9f6;
