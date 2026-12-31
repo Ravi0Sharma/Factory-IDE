@@ -1,5 +1,5 @@
 // Where external links land (/demo/destination/:id and /demo/outside/admin): a 448 px white panel slides in from
-// the right over the dimmed app and explains what a real factory would open here.
+// the right over the dimmed app and explains what the link opens once the factory is connected.
 import { ArrowLeft, ExternalLink, FileText, GitBranch, X } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -66,7 +66,7 @@ function Body({ d }: { d: Dest }) {
             </ul>
           </Section>
           <Section title="Run"><Link to={paths.run(d.run.run_id)} className="inline-flex items-center gap-1.5 text-sm font-medium text-accent-600 hover:underline">{d.run.title}<ExternalLink className="size-3.5" /></Link></Section>
-          <RealNote>In a real factory this link opens the pull request on your Git provider, where you review and merge it.</RealNote>
+          <RealNote>With the factory connected, this link opens the pull request on your Git provider, where you review and merge it.</RealNote>
         </>
       )
     }
@@ -83,7 +83,7 @@ function Body({ d }: { d: Dest }) {
               <Section title="Run"><RunLinks runs={[d.run]} /></Section>
             </>
           ) : <p className="mt-2 text-sm text-fg-2">An issue in the Engineering team.</p>}
-          <RealNote>In a real factory this opens the issue in Linear, with the factory’s comments in the activity feed.</RealNote>
+          <RealNote>With Linear connected, this opens the issue there, with the factory’s comments in the activity feed.</RealNote>
         </>
       )
     case 'slack':
@@ -93,7 +93,7 @@ function Body({ d }: { d: Dest }) {
           <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold"><SourceMark source="slack" className="size-5" />#{d.channel}</h2>
           <Section title="Summary"><p className="text-sm text-fg-2">People mention the factory in this channel. It answers in the thread, reacts with emoji as the work moves along and posts the pull request when it is ready.</p></Section>
           <Section title="Recent runs from this channel"><RunLinks runs={d.runs} /></Section>
-          <RealNote>In a real factory this opens the thread in Slack.</RealNote>
+          <RealNote>With Slack connected, this opens the thread there.</RealNote>
         </>
       )
     case 'repo':
@@ -103,7 +103,7 @@ function Body({ d }: { d: Dest }) {
           <h2 className="mt-1 flex items-center gap-2 text-xl font-semibold"><SourceMark source="github" className="size-5" />agentide/{d.name}</h2>
           {d.repo && <p className="mt-1 text-sm text-fg-2">{d.repo.kind}</p>}
           <Section title="Recent pull requests from the factory"><RunLinks runs={d.runs} /></Section>
-          <RealNote>In a real factory this opens the repository on your Git provider.</RealNote>
+          <RealNote>With the factory connected, this opens the repository on your Git provider.</RealNote>
         </>
       )
     case 'admin':
@@ -111,7 +111,7 @@ function Body({ d }: { d: Dest }) {
         <>
           <p className="text-xs font-semibold tracking-wide text-fg-muted">ADMIN PANEL</p>
           <h2 className="mt-1 text-xl font-semibold">Team administration</h2>
-          <p className="mt-2 text-sm text-fg-2">Admins manage members, roles, single sign-on and billing for {factory.name} in a separate admin panel. It is not part of this demo.</p>
+          <p className="mt-2 text-sm text-fg-2">Admins manage members, roles, single sign-on and billing for {factory.name} in a separate admin panel outside AgentIde.</p>
           <Link to={paths.settings('account')} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-accent-600 hover:underline"><ArrowLeft className="size-4" />Back to settings</Link>
         </>
       )
@@ -120,7 +120,7 @@ function Body({ d }: { d: Dest }) {
         <>
           <p className="text-xs font-semibold tracking-wide text-fg-muted">EXTERNAL LINK</p>
           <h2 className="mt-1 text-xl font-semibold">{d.id}</h2>
-          <RealNote>In a real factory this link opens another app. This demo keeps you here.</RealNote>
+          <RealNote>This link points to another app. AgentIde keeps you here.</RealNote>
         </>
       )
   }
@@ -140,7 +140,7 @@ export default function Destination() {
       <aside role="dialog" aria-modal aria-label="External link" className="fixed top-0 right-0 bottom-0 z-50 flex w-[448px] flex-col bg-white text-neutral-900 shadow-menu dark:bg-page dark:text-fg"
         style={{ animation: 'dest-slide 250ms cubic-bezier(0.4,0,0.2,1) both' }}>
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-5">
-          <span className="text-sm text-fg-muted">Opened from the {PRODUCT} demo</span>
+          <span className="text-sm text-fg-muted">Opened from {PRODUCT}</span>
           <IconButton label="Close" onPress={close}><X className="size-4" /></IconButton>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5"><Body d={d} /></div>
