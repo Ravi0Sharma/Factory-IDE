@@ -34,7 +34,7 @@ export const paths = {
   mcps: '/mcps',
   harnesses: '/agent-harnesses',
   secrets: '/secrets',
-  destination: (id: string) => `/demo/destination/${id}`,
-  admin: '/demo/outside/admin',
+  destination: (id: string) => `/external/destination/${id}`,
+  admin: '/external/admin',
 }
 

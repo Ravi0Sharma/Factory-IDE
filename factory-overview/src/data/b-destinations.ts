@@ -1,4 +1,4 @@
-// Content for the demo pages that external links land on (/demo/destination/:id and /demo/outside/admin).
+// Content for the demo pages that external links land on (/external/destination/:id and /external/admin).
 // Changed files and pull request summaries come from the AgentIde backend (desktop/src-tauri/src/overview/destinations.rs).
 import { factory } from './factory'
 import { topLevelRuns } from './runs'

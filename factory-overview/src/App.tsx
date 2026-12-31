@@ -35,7 +35,7 @@ const FactorySettings = lazy(() => import('@/pages/factorySettings/FactorySettin
 const IntegrationPage = lazy(() => import('@/pages/factorySettings/IntegrationPage'))
 const Settings = lazy(() => import('@/pages/settings/Settings'))
 const TeamConfig = lazy(() => import('@/pages/settings/TeamConfig'))
-const Destination = lazy(() => import('@/pages/demo/Destination'))
+const Destination = lazy(() => import('@/pages/external/Destination'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 
 // The desktop build is served as static files inside AgentIde, so it routes on the hash.
@@ -83,8 +83,8 @@ export default function App() {
                 <Route path="mcps" element={<TeamConfig />} />
                 <Route path="agent-harnesses" element={<TeamConfig />} />
                 <Route path="secrets" element={<TeamConfig />} />
-                <Route path="demo/destination/:destinationId" element={<Destination />} />
-                <Route path="demo/outside/admin" element={<Destination />} />
+                <Route path="external/destination/:destinationId" element={<Destination />} />
+                <Route path="external/admin" element={<Destination />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Routes>

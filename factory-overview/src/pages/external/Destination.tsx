@@ -1,4 +1,4 @@
-// Where external links land (/demo/destination/:id and /demo/outside/admin): a 448 px white panel slides in from
+// Where external links land (/external/destination/:id and /external/admin): a 448 px white panel slides in from
 // the right over the dimmed app and explains what the link opens once the factory is connected.
 import { ArrowLeft, ExternalLink, FileText, GitBranch, X } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
