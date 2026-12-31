@@ -59,7 +59,8 @@ fn app_origin(url: &tauri::Url) -> bool {
 fn local(url: &tauri::Url) -> bool {
     app_origin(url) && matches!(url.path(), "" | "/" | "/index.html")
 }
-// The view-only factory demo, built into renderer/factory-demo. It may only read demo data.
+// The view-only factory demo, built into renderer/factory-demo. AgentIde shows it as a workspace view in a
+// same-origin frame, which reads demo data through the main page's bridge.
 const DEMO_PAGE: &str = "/factory-demo/index.html";
 fn demo_page(url: &tauri::Url) -> bool {
     app_origin(url) && url.path() == DEMO_PAGE
@@ -69,7 +70,7 @@ fn navigable(url: &tauri::Url) -> bool {
 }
 #[tauri::command]
 fn demo(window: tauri::WebviewWindow, method: String) -> Result<Value, String> {
-    if window.label() != "main" || !window.url().is_ok_and(|url| demo_page(&url)) {
+    if window.label() != "main" || !window.url().is_ok_and(|url| navigable(&url)) {
         return Err("Request denied.".into());
     }
     agentide::demo::dispatch(&method).map_err(|e| e.to_string())
