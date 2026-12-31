@@ -45,9 +45,7 @@
   --color-bp-done: var(--bp-done);
   --color-bp-canvas: var(--bp-canvas);
 
-  /* Brand: AgentIde blue (the web build's demo banner keeps its own yellow) */
-  --color-banner: #ffd36b;
-  --color-banner-fg: #1c1400;
+  /* Brand: AgentIde blue */
   --color-brand: #3b82f6;
 
   /* Accent blue and purple (spec: Accenter) */

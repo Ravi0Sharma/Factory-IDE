@@ -1,11 +1,9 @@
-// The app frame: demo banner on top (web build only), then factory rail | sidebar | page | optional Foreman panel.
+// The app frame: factory rail | sidebar | page | optional Foreman panel.
 import { Component, Suspense, type ReactNode } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
 import { ReloadMessage, Skeleton } from '@/components/ui'
 import { TourCard } from '@/pages/tour/TourCard'
-import { IN_DESKTOP } from '@/lib/desktop'
-import { Banner } from './Banner'
 import { FactoryRail } from './FactoryRail'
 import { ForemanPanel } from './ForemanPanel'
 import { Sidebar } from './Sidebar'
@@ -38,7 +36,6 @@ export function AppShell() {
   const { pathname } = useLocation()
   return (
     <div className="flex h-dvh flex-col bg-page text-fg">
-      {!IN_DESKTOP && <Banner />}
       <div className="flex min-h-0 flex-1">
         <FactoryRail />
         <Sidebar />

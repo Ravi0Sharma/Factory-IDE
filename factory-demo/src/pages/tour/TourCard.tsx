@@ -1,5 +1,5 @@
 // The 10-step product tour. A 402 px card bottom right that fades up; each step opens its own page.
-// Driven by useTour() from the shell context (Banner "take a tour" and the account menu start it).
+// Driven by useTour() from the shell context (the account menu starts it).
 import { Minus, Search } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
