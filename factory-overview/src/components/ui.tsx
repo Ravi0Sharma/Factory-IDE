@@ -1,4 +1,4 @@
-// Shared UI primitives. Every page uses these so the demo looks and behaves the same everywhere.
+// Shared UI primitives. Every page uses these so the factory overview looks and behaves the same everywhere.
 import { CircleHelp, Loader2 } from 'lucide-react'
 import { type ReactElement, type ReactNode, type CSSProperties, useEffect, useState } from 'react'
 import { Button as AriaButton, Dialog, DialogTrigger, Popover, Switch, Tooltip, TooltipTrigger, type ButtonProps } from 'react-aria-components'

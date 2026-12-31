@@ -1,4 +1,4 @@
-// Small Markdown renderer for the demo's own files (prompt editors, Markdown preview, self-improvement instructions).
+// Small Markdown renderer for the factory overview's own files (prompt editors, Markdown preview, self-improvement instructions).
 // Supports headings, paragraphs, lists, quotes, fenced code, tables and inline code/bold/italic/links.
 import { Fragment, type ReactNode } from 'react'
 import { splitFrontMatter } from '@/data/definitionFiles'

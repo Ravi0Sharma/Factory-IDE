@@ -1,4 +1,4 @@
-// Desktop mode: the demo is built into the AgentIde Tauri renderer (`vite build --mode desktop`).
+// Desktop mode: the factory overview is built into the AgentIde Tauri renderer (`vite build --mode desktop`).
 // There it runs from a file-like URL, so routing uses the hash and internal <a href="/..."> links are rerouted.
 export const IN_DESKTOP = import.meta.env.MODE === 'desktop'
 
@@ -12,7 +12,7 @@ export function goTo(path: string) {
   else window.location.assign(path)
 }
 
-// Internal links (also target="_blank" demo destinations) stay inside the window in desktop mode.
+// Internal links (also target="_blank" destinations) stay inside the window in desktop mode.
 export function installDesktopLinks() {
   if (!IN_DESKTOP) return
   document.addEventListener('click', (e) => {

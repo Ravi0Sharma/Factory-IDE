@@ -1,4 +1,4 @@
-//! Demo data formerly hard-coded in `factory-overview/src/data/b-settings.ts` (dataset key `b-settings`).
+//! Factory data formerly hard-coded in `factory-overview/src/data/b-settings.ts` (dataset key `b-settings`).
 //! The tables live in `data/b-settings.json` inside this crate.
 use serde_json::Value;
 use std::sync::OnceLock;

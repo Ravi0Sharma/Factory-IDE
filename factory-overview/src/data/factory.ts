@@ -1,4 +1,4 @@
-// The demo factory: AgentIde (fictional). Agents, automations, blueprint, versions, webhooks and team config.
+// The AgentIde factory. Agents, automations, blueprint, versions, webhooks and team config.
 // The tables come from the Rust-generated dataset (`factory`); this module types them and keeps the lookups.
 import { ds } from './source'
 import type { Agent, AgentId, Automation, PersonId, Stage, Transition, Webhook } from './types'

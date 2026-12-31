@@ -3,7 +3,7 @@
 //! reply, one "Launched 1 worker" block per stage, the stage row, the "Worked for" events and the final answer.
 //! Sub-runs get the worker's own log (commands, edits, reads, reasoning) instead.
 //!
-//! `logs` holds every run's log at `now = CLOCK_START`; a score block's `target` is a run id. The demo extends the
+//! `logs` holds every run's log at `now = CLOCK_START`; a score block's `target` is a run id. The factory overview extends the
 //! open ends of live runs to its own clock. `workerTasks`/`reviewTasks` and `repoOf` back `workerTask()` and `repoOf()`.
 mod events;
 
@@ -155,7 +155,7 @@ fn agent_index(a: &str) -> usize {
     LANE_ORDER.iter().position(|x| *x == a).unwrap_or(0)
 }
 
-/// Like `workerTask(agent, run)` in the demo.
+/// Like `workerTask(agent, run)` in the factory overview.
 pub fn worker_task(a: &str, run: &Run) -> String {
     match (a, run.pr()) {
         ("reviewer", Some(pr)) => review_task(pr.number),
@@ -481,7 +481,7 @@ fn background_log(run: &Run) -> Value {
     json!({ "blocks": blocks, "timeline": timeline(start, end, bars, vec![]) })
 }
 
-/// The log of any run at the demo time `now` (ms).
+/// The log of any run at the factory time `now` (ms).
 pub fn build_run_log(run: &Run, now: i64) -> Value {
     if run.source == "RUN_SCORER" {
         scorer_log(run)
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn live_runs_have_children_so_the_factory_can_extend_them() {
-        // The demo only moves the open ends of live logs; a live run without children would need new random draws.
+        // The factory overview only moves the open ends of live logs; a live run without children would need new random draws.
         for run in runs::top_level().iter().filter(|r| r.state == "INPROGRESS") {
             assert!(!run.children.is_empty(), "{} has no children", run.run_id);
             assert_eq!(

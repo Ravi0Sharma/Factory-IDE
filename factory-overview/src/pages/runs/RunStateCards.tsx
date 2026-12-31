@@ -99,7 +99,7 @@ export function RunningRow({ run, active }: { run: Run; active?: Run }) {
   )
 }
 
-// Follow-ups are switched off in the demo: the field is disabled and says so.
+// Follow-ups are switched off in the factory overview: the field is disabled and says so.
 export function Composer({ running }: { running?: boolean }) {
   return (
     <Tip content={<ViewOnlyTip />}>

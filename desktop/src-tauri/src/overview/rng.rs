@@ -1,7 +1,7 @@
-//! Deterministic helpers shared by the demo generators. They match the original TypeScript bit for bit
-//! (mulberry32 PRNG and FNV-1a over UTF-16 code units), so the generated demo data is identical.
+//! Deterministic helpers shared by the factory generators. They match the original TypeScript bit for bit
+//! (mulberry32 PRNG and FNV-1a over UTF-16 code units), so the generated factory data is identical.
 
-/// Mulberry32, the same sequence as `seeded(seed)` in the demo's former `src/lib/random.ts`.
+/// Mulberry32, the same sequence as `seeded(seed)` in the factory overview's former `src/lib/random.ts`.
 pub struct Rng {
     a: u32,
 }
@@ -49,7 +49,7 @@ pub fn hash_of(text: &str) -> u32 {
     h
 }
 
-/// Demo clock start: 1 November 2026 12:00 UTC, in milliseconds (JS `Date.UTC(2026, 10, 1, 12)`).
+/// Factory clock start: 1 November 2026 12:00 UTC, in milliseconds (JS `Date.UTC(2026, 10, 1, 12)`).
 pub const CLOCK_START_MS: i64 = 1_793_534_400_000;
 
 /// ISO string exactly like JS `new Date(ms).toISOString()` (always milliseconds and `Z`).

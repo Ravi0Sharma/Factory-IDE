@@ -1,4 +1,4 @@
-// The demo team. The people come from the Rust-generated dataset (`people`).
+// The factory team. The people come from the Rust-generated dataset (`people`).
 import { ds } from './source'
 import type { Person, PersonId } from './types'
 

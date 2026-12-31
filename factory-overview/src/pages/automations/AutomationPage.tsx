@@ -28,7 +28,7 @@ function Chip({ children }: { children: ReactNode }) {
 }
 const Word = ({ children }: { children: ReactNode }) => <span className="text-sm text-fg-2">{children}</span>
 
-// Next weekly run (Mondays 15:00 UTC) after the demo clock.
+// Next weekly run (Mondays 15:00 UTC) after the factory clock.
 function nextMondayAt15(now = clockNow()) {
   const d = new Date(now)
   const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 15, 0))

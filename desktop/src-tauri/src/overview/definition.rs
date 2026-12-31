@@ -1,4 +1,4 @@
-//! The demo factory's definition files (factory.yaml, agents, automations, scorers, …), formerly
+//! The factory's definition files (factory.yaml, agents, automations, scorers, …), formerly
 //! inlined in `factory-overview/src/data/definitionFiles.ts`. Each file lives under `definition/` as-is.
 use serde_json::{Value, json};
 

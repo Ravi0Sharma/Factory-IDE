@@ -1,9 +1,9 @@
-//! View-only factory demo: every piece of demo content (factory, runs, logs, metrics, benchmarks,
+//! View-only factory overview: every piece of factory content (factory, runs, logs, metrics, benchmarks,
 //! settings and the factory definition files) is generated here and served to `factory-overview/`
 //! through the `overview` Tauri command. `src/bin/overview_dataset.rs` writes the same dataset as JSON
-//! for the demo's browser dev server and tests.
+//! for the factory overview's browser dev server and tests.
 //!
-//! The dataset is a JSON object keyed by the demo's data modules (`factory`, `runs`, `metrics`, …).
+//! The dataset is a JSON object keyed by the factory overview's data modules (`factory`, `runs`, `metrics`, …).
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
@@ -26,7 +26,7 @@ mod runs;
 mod scorers;
 mod settings;
 
-/// The whole demo dataset. It is deterministic, so it is built once.
+/// The whole factory dataset. It is deterministic, so it is built once.
 pub fn dataset() -> &'static Value {
     static DATA: OnceLock<Value> = OnceLock::new();
     DATA.get_or_init(|| {
@@ -51,7 +51,7 @@ pub fn dataset() -> &'static Value {
     })
 }
 
-/// Requests from the demo page. Read-only and project independent.
+/// Requests from the factory overview. Read-only and project independent.
 pub fn dispatch(method: &str) -> Result<Value> {
     match method {
         "dataset" => Ok(dataset().clone()),

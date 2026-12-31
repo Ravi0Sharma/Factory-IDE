@@ -36,7 +36,7 @@ const TRANSITION_RULES: [(&str, &str); 13] = [
     ("t13", r#"always"#),
 ];
 
-/// Stage prompts, written for this demo.
+/// Stage prompts, written for this factory.
 const STAGE_PROMPTS: [(&str, &str); 10] = [
     (
         "start",

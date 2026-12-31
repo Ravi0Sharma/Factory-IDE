@@ -1,4 +1,4 @@
-// Formatting helpers. Dates are shown in the user's time zone; times are relative to the demo clock.
+// Formatting helpers. Dates are shown in the user's time zone; times are relative to the factory clock.
 import { clockNow } from './clock'
 
 export type DateInput = string | number | Date

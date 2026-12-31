@@ -1,4 +1,4 @@
-//! Writes the factory demo dataset as JSON to stdout (used by `factory-overview` for dev and tests).
+//! Writes the factory overview dataset as JSON to stdout (used by `factory-overview` for dev and tests).
 fn main() {
     println!(
         "{}",

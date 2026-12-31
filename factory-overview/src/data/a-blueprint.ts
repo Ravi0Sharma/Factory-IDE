@@ -50,6 +50,6 @@ export function humanReviewGroups(runs: Run[] = blueprintRuns) {
     .filter((g) => g.runs.length > 0)
 }
 
-// ---------- Prompts (written for this demo) ----------
+// ---------- Prompts (written for this factory) ----------
 
 export const stagePrompts: Record<string, string> = d.stagePrompts

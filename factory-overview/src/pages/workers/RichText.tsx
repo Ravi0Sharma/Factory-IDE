@@ -1,4 +1,4 @@
-// Formatted text editor (read-only in the demo): paragraph style, bold, italic, underline, strikethrough, link,
+// Formatted text editor (read-only in the factory overview): paragraph style, bold, italic, underline, strikethrough, link,
 // numbered list, bullet list, quote and code. The toolbar is view-only; the text is rendered from Markdown.
 import { Bold, ChevronDown, Code, Italic, Link2, List, ListOrdered, Quote, Strikethrough, Underline } from 'lucide-react'
 import { Button as AriaButton } from 'react-aria-components'

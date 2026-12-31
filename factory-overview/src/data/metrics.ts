@@ -281,7 +281,7 @@ export function matchPreset(r: Range, today: string): PresetId | null {
 export const userOptions = d.userOptions
 export const automationOptions = d.automationOptions
 
-// Today in the user's time zone, on the demo clock.
+// Today in the user's time zone, on the factory clock.
 export function clockToday() {
   const now = new Date(clockNow())
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`

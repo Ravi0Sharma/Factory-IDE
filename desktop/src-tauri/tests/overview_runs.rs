@@ -1,4 +1,4 @@
-//! The factory demo's run data must match the numbers in `factory-overview/docs/SPEC.md` (Exempeldata).
+//! The factory overview's run data must match the numbers in `factory-overview/docs/SPEC.md` (Exempeldata).
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::process::Command;
@@ -47,7 +47,7 @@ fn map(pairs: &[(&str, usize)]) -> BTreeMap<String, usize> {
     pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect()
 }
 
-/// Like `blueprintPosition(run)` in the demo.
+/// Like `blueprintPosition(run)` in the factory overview.
 fn position(r: &Value) -> String {
     match r["state"].as_str() {
         Some("SUCCEEDED" | "CANCELLED") => "end".into(),

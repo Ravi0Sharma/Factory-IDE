@@ -72,7 +72,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 const stop = (e: MouseEvent) => e.stopPropagation()
 
-// PR badge that opens the demo destination page in a new tab.
+// PR badge that opens the destination page in a new tab.
 export function PRLink({ pr, compact }: { pr: PullRequest; compact?: boolean }) {
   return (
     <a href={paths.destination(`pr-${pr.number}`)} target="_blank" rel="noreferrer" onClick={stop} aria-label={`Pull request #${pr.number} (${pr.status})`} className="relative z-10 rounded-full hover:ring-1 hover:ring-line-field">

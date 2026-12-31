@@ -1,4 +1,4 @@
-// Fake API over the static demo data, read through TanStack Query so pages get real loading states.
+// Fake API over the static factory data, read through TanStack Query so pages get real loading states.
 // Add page-specific hooks in your own files (e.g. src/api/metrics.ts) using `fake()` and `useFake()`.
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { blueprintRuns, childrenOf, getRun, topLevelRuns } from '@/data/runs'
