@@ -2,7 +2,7 @@
 // Inside AgentIde it comes from the `overview` Tauri command, through the AgentIde window's bridge. For `npm run dev` and tests it is read from
 // src/data/dataset.json, which `npm run dataset` writes with the Rust `overview-dataset` binary.
 // Data modules read their part synchronously with `ds('factory')`, so the dataset must be loaded first.
-const KEY = '__AGENTIDE_DEMO__'
+const KEY = '__AGENTIDE_FACTORY__'
 type Dataset = Record<string, Record<string, unknown>>
 const holder = globalThis as unknown as Record<string, Dataset | undefined>
 
