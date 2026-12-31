@@ -19,6 +19,7 @@ tauri-build = { version = "2", optional = true , features = [] }
 
 [dependencies]
 anyhow = "1"
+base64 = "0.21"
 chrono = "0.4"
 dirs = { version = "6", optional = true }
 libc = "0.2"
