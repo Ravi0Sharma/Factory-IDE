@@ -1,6 +1,6 @@
 //! View-only factory demo: every piece of demo content (factory, runs, logs, metrics, benchmarks,
 //! settings and the factory definition files) is generated here and served to `factory-overview/`
-//! through the `demo` Tauri command. `src/bin/overview_dataset.rs` writes the same dataset as JSON
+//! through the `overview` Tauri command. `src/bin/overview_dataset.rs` writes the same dataset as JSON
 //! for the demo's browser dev server and tests.
 //!
 //! The dataset is a JSON object keyed by the demo's data modules (`factory`, `runs`, `metrics`, …).
@@ -55,6 +55,6 @@ pub fn dataset() -> &'static Value {
 pub fn dispatch(method: &str) -> Result<Value> {
     match method {
         "dataset" => Ok(dataset().clone()),
-        _ => bail!("Unknown demo request."),
+        _ => bail!("Unknown factory overview request."),
     }
 }
