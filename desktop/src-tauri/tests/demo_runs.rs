@@ -173,10 +173,10 @@ fn every_run_has_a_log_and_score_targets_are_run_ids() {
 
 #[test]
 fn dataset_is_deterministic_across_processes() {
-    let first = Command::new(env!("CARGO_BIN_EXE_demo-dataset"))
+    let first = Command::new(env!("CARGO_BIN_EXE_overview-dataset"))
         .output()
         .unwrap();
-    let second = Command::new(env!("CARGO_BIN_EXE_demo-dataset"))
+    let second = Command::new(env!("CARGO_BIN_EXE_overview-dataset"))
         .output()
         .unwrap();
     assert!(first.status.success() && second.status.success());

@@ -15,7 +15,7 @@
     "test": "vitest run",
     "prebuild:desktop": "npm run dataset",
     "build:desktop": "tsc -b && vite build --mode desktop",
-    "dataset": "cargo run -q --manifest-path ../desktop/src-tauri/Cargo.toml --bin demo-dataset > src/data/dataset.json.tmp && mv src/data/dataset.json.tmp src/data/dataset.json"
+    "dataset": "cargo run -q --manifest-path ../desktop/src-tauri/Cargo.toml --bin overview-dataset > src/data/dataset.json.tmp && mv src/data/dataset.json.tmp src/data/dataset.json"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",

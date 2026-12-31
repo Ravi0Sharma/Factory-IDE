@@ -10,8 +10,8 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [[bin]]
-name = "demo-dataset"
-path = "src/bin/demo_dataset.rs"
+name = "overview-dataset"
+path = "src/bin/overview_dataset.rs"
 
 [features]
 default = ["desktop", "custom-protocol"]
