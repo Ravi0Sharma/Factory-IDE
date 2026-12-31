@@ -1,4 +1,4 @@
-// Light, dark and system theme. Stored in localStorage; applied as the .dark class on <html>.
+// Light, dark and system theme; dark by default, like AgentIde. Stored in localStorage; applied as the .dark class on <html>.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
 export type ThemeChoice = 'light' | 'dark' | 'system'
@@ -14,7 +14,7 @@ const ThemeContext = createContext<Ctx | null>(null)
 const media = () => window.matchMedia('(prefers-color-scheme: dark)')
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeChoice>(() => (localStorage.getItem('fl-theme') as ThemeChoice | null) ?? 'light')
+  const [theme, setThemeState] = useState<ThemeChoice>(() => (localStorage.getItem('fl-theme') as ThemeChoice | null) ?? 'dark')
   const [systemDark, setSystemDark] = useState(() => media().matches)
   const [fullColorIcons, setFullColorState] = useState(() => localStorage.getItem('fl-full-color-icons') === '1')
   useEffect(() => {
