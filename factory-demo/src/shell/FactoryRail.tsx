@@ -51,7 +51,7 @@ function AccountMenu({ expanded }: { expanded: boolean }) {
       <MenuSeparator />
       <MenuItem icon={<FactoryMark size={16} />} onAction={() => navigate(paths.blueprint)}>{factory.name}</MenuItem>
       <MenuItem onAction={tour.start}>Start tour</MenuItem>
-      <MenuItem onAction={() => { localStorage.clear(); goTo(paths.home) }}>Reset demo data</MenuItem>
+      <MenuItem onAction={() => { localStorage.clear(); goTo(paths.home) }}>Reset view settings</MenuItem>
     </Menu>
   )
 }
