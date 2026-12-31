@@ -48,6 +48,17 @@ window.addEventListener('load', async () => {
     await clickText('.fx-body button', 'Simulate');
     await waitFor('Style risk', () => document.querySelector('.fx-risk[data-risk=low]'));
     check(!(await call('getFactory', p)).active, 'Simulation activated Factory');
+    document.querySelector('#toggle-factory').click();
+    const frame = await waitFor('Factory overview frame', () => document.querySelector('#factory-view iframe'));
+    check(!document.querySelector('#factory-view').hidden && document.querySelector('#chat-view').hidden, 'Factory overview is not the workspace view');
+    const overview = await waitFor('Factory overview data', () => {
+      const text = frame.contentDocument?.body?.innerText || '';
+      return text.includes('Blueprint') && text.includes('AgentIde') && text;
+    });
+    check(!/acme/i.test(overview), 'Factory overview still shows Acme');
+    check(document.querySelector('#title-project')?.textContent === project.name, 'Factory overview replaced the window');
+    document.querySelector('#toggle-factory').click();
+    check(document.querySelector('#factory-view').hidden && !document.querySelector('#chat-view').hidden, 'Factory overview did not close');
     await finish(null);
   } catch (error) {
     await finish(String(error) + '\n' + error.stack);
