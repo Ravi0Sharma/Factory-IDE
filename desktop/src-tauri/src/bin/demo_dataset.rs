@@ -2,6 +2,6 @@
 fn main() {
     println!(
         "{}",
-        serde_json::to_string(agentide::demo::dataset()).expect("dataset serializes")
+        serde_json::to_string(agentide::overview::dataset()).expect("dataset serializes")
     );
 }

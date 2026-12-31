@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 fn part(key: &str) -> &'static Value {
-    &agentide::demo::dataset()[key]
+    &agentide::overview::dataset()[key]
 }
 
 fn list(value: &Value) -> &Vec<Value> {

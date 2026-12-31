@@ -1,6 +1,6 @@
 // Small lookups used by the run pages (Agent A): scorers for the Score run dialog, benchmark suites for
 // Add to benchmark, and the score a scorer run gave. Kept separate from Agent B's full scorer and benchmark data.
-// The tables and scores come from the AgentIde backend (desktop/src-tauri/src/demo/run_extras.rs).
+// The tables and scores come from the AgentIde backend (desktop/src-tauri/src/overview/run_extras.rs).
 import type { AgentId, Run } from './types'
 import { allRuns, getRun } from './runs'
 import { ds } from './source'

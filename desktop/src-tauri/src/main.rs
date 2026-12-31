@@ -73,7 +73,7 @@ fn demo(window: tauri::WebviewWindow, method: String) -> Result<Value, String> {
     if window.label() != "main" || !window.url().is_ok_and(|url| navigable(&url)) {
         return Err("Request denied.".into());
     }
-    agentide::demo::dispatch(&method).map_err(|e| e.to_string())
+    agentide::overview::dispatch(&method).map_err(|e| e.to_string())
 }
 #[tauri::command]
 async fn ide(

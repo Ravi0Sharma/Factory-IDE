@@ -1,6 +1,6 @@
 // Self-improvement (spec: Exempeldata → Förbättringsförslag). Suggestions the factory made from failed scores,
 // plus three analyses that found nothing to change. Each suggestion is a branch with a small diff to review.
-// The suggestions and their diffs come from the AgentIde backend (desktop/src-tauri/src/demo/improvements.rs).
+// The suggestions and their diffs come from the AgentIde backend (desktop/src-tauri/src/overview/improvements.rs).
 import { topLevelRuns } from './runs'
 import { ds } from './source'
 import type { AgentId, Run } from './types'

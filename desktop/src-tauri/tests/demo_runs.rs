@@ -6,7 +6,7 @@ use std::process::Command;
 const HIDDEN: [&str; 3] = ["RUN_SCORER", "BENCHMARK_TRIAL", "SELF_IMPROVEMENT"];
 
 fn runs() -> &'static Value {
-    &agentide::demo::dataset()["runs"]
+    &agentide::overview::dataset()["runs"]
 }
 
 fn by_id() -> HashMap<&'static str, &'static Value> {
@@ -129,7 +129,7 @@ fn seven_runs_need_a_human_triage_3_plan_1_implement_2_end_1() {
             ("end", 1)
         ])
     );
-    let inbox = agentide::demo::dataset()["inbox"]["inboxItems"]
+    let inbox = agentide::overview::dataset()["inbox"]["inboxItems"]
         .as_array()
         .unwrap();
     assert_eq!(inbox.len(), 7);
@@ -158,7 +158,7 @@ fn three_pinned_runs_and_sub_runs_for_orchestration() {
 
 #[test]
 fn every_run_has_a_log_and_score_targets_are_run_ids() {
-    let data = agentide::demo::dataset();
+    let data = agentide::overview::dataset();
     let index = by_id();
     let logs = data["runLogs"]["logs"].as_object().unwrap();
     assert_eq!(logs.len(), index.len());
@@ -181,7 +181,7 @@ fn dataset_is_deterministic_across_processes() {
         .unwrap();
     assert!(first.status.success() && second.status.success());
     assert_eq!(first.stdout, second.stdout);
-    let in_process = serde_json::to_string(agentide::demo::dataset()).unwrap();
+    let in_process = serde_json::to_string(agentide::overview::dataset()).unwrap();
     assert_eq!(
         String::from_utf8(first.stdout).unwrap().trim_end(),
         in_process

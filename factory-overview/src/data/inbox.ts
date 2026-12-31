@@ -1,5 +1,5 @@
 // Inbox (spec: Home → Inbox, Datamodell → Inbox-post). The seven notifications waiting on the signed-in user
-// (built by the AgentIde backend, desktop/src-tauri/src/demo/inbox.rs), plus the run lists behind the other four
+// (built by the AgentIde backend, desktop/src-tauri/src/overview/inbox.rs), plus the run lists behind the other four
 // filter pills (Active, Complete, Blocked, Failed).
 import { topLevelRuns } from './runs'
 import { stageLabel } from './runLogs'

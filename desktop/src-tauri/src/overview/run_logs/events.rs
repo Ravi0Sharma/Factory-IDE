@@ -1,8 +1,8 @@
 //! The "Worked for" events: Foreman's own steps between stages and a worker's commands, edits, reads and reasoning.
 use super::{files, repo_of, stage_label};
-use crate::demo::inbox::first_question;
-use crate::demo::rng::{Rng, hash_of};
-use crate::demo::runs::{Run, agent, strip_review_prefix};
+use crate::overview::inbox::first_question;
+use crate::overview::rng::{Rng, hash_of};
+use crate::overview::runs::{Run, agent, strip_review_prefix};
 use regex::Regex;
 use serde_json::{Value, json};
 use std::sync::OnceLock;

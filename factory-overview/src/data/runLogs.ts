@@ -1,5 +1,5 @@
 // Chat logs and timelines for run detail pages (spec: Körningsdetalj). The AgentIde backend
-// (desktop/src-tauri/src/demo/run_logs) builds every run's log at DEMO_START: the request, Foreman's reply, one
+// (desktop/src-tauri/src/overview/run_logs) builds every run's log at DEMO_START: the request, Foreman's reply, one
 // "Launched 1 worker" block per stage, the stage row, the "Worked for" events and the final answer. Sub-runs get the
 // worker's own log (commands, edits, reads, reasoning) instead. Live runs have their open ends moved to `now` here.
 import { childrenOf, getRun } from './runs'

@@ -1,5 +1,5 @@
 // Scorers (spec: Exempeldata → Bedömare). AI judges that grade finished runs, shipped by the AgentIde backend
-// (desktop/src-tauri/src/demo/scorers.rs). All have pass threshold 1 and the judge model GPT-5.6 Luna; the UI shows
+// (desktop/src-tauri/src/overview/scorers.rs). All have pass threshold 1 and the judge model GPT-5.6 Luna; the UI shows
 // the model field empty (quirk kept).
 import { days, scorerEvaluations, type ScorerName } from './metrics'
 import { allRuns, getRun } from './runs'
