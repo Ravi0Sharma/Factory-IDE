@@ -51,10 +51,11 @@ window.addEventListener('load', async () => {
     document.querySelector('#toggle-factory').click();
     const frame = await waitFor('Factory overview frame', () => document.querySelector('#factory-view iframe'));
     check(!document.querySelector('#factory-view').hidden && document.querySelector('#chat-view').hidden, 'Factory overview is not the workspace view');
+    const frameText = () => frame.contentDocument?.body?.innerText || '';
     const overview = await waitFor('Factory overview data', () => {
-      const text = frame.contentDocument?.body?.innerText || '';
+      const text = frameText();
       return text.includes('Blueprint') && text.includes('AgentIde') && text;
-    });
+    }).catch(error => { throw new Error(error.message + ' | frame: ' + frameText().slice(0, 300)); });
     check(!/acme/i.test(overview), 'Factory overview still shows Acme');
     check(document.querySelector('#title-project')?.textContent === project.name, 'Factory overview replaced the window');
     document.querySelector('#toggle-factory').click();
