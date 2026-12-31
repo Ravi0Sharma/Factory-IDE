@@ -1,8 +1,8 @@
 {
  "PRODUCT": "AgentIde",
  "factory": {
-  "uid": "fac_01JBX7Q2M4ACME",
-  "team_uid": "team_01JBX7ACMEENG",
+  "uid": "fac_01JBX7Q2M4AGNT",
+  "team_uid": "team_01JBX7AGNTENG",
   "name": "AgentIde",
   "alias": "agentide",
   "handle": "@agentide",
