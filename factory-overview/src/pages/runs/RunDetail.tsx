@@ -73,7 +73,7 @@ function RunBody({ run, inFactory }: { run: Run; inFactory: boolean }) {
     <Page title={run.title} factoryCrumb={inFactory} crumbs={runCrumbs(run, inFactory)} actions={actions} scroll={false}>
       <div className="flex h-full min-h-0">
         <div className="flex min-w-0 flex-1 flex-col">
-          {timeline && <Timeline timeline={log.timeline} marker={marker ?? log.timeline.end} follow={follow} onFollow={setFollow} onBarClick={openSub} />}
+          {timeline && log && <Timeline timeline={log.timeline} marker={marker ?? log.timeline.end} follow={follow} onFollow={setFollow} onBarClick={openSub} />}
           <div className="relative flex min-h-0 flex-1">
             <RunView run={run} width={panel ? 450 + 48 : 740} showThinking={thinking} showToolCalls={tools} onOpenSubRun={openSub}
               onMarker={(t) => follow && setMarker(t)} className={panel ? 'pr-[420px]' : ''} />

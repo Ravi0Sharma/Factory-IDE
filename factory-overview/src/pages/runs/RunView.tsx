@@ -1,9 +1,10 @@
 // The scrollable run conversation used by the run page, the Inbox side panel and the sub-run panel.
 // Opens at the bottom, shows a round "scroll down" button when scrolled up and reports which time is in view.
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowDown } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { questionsForRun } from '@/data/inbox'
-import { activeStage, buildRunLog } from '@/data/runLogs'
+import { buildRunLog } from '@/data/runLogs'
 import type { Run } from '@/data/types'
 import { useNow } from '@/lib/clock'
 import { cn } from '@/lib/cn'
@@ -13,7 +14,7 @@ import { Composer, RunFailedCard, RunningRow, WorkerQuestions } from './RunState
 export function useRunLog(run: Run) {
   const live = run.state === 'INPROGRESS'
   const now = useNow(live ? 5000 : 600_000)
-  return useMemo(() => buildRunLog(run, now), [run, now])
+  return useQuery({ queryKey: ['run-log', run.run_id, now], queryFn: () => buildRunLog(run, now), placeholderData: keepPreviousData }).data
 }
 
 export function RunView({ run, width = 740, showThinking = true, showToolCalls = true, onOpenSubRun, onMarker, allowSkip, className }: {
@@ -32,11 +33,12 @@ export function RunView({ run, width = 740, showThinking = true, showToolCalls =
   const questions = run.state === 'BLOCKED' && !run.root_run_id ? questionsForRun(run) : []
   const running = run.state === 'INPROGRESS'
 
-  // Open at the bottom of the log.
+  // Open at the bottom of the log, once it has loaded.
+  const loaded = !!log
   useLayoutEffect(() => {
     const el = scroller.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [run.run_id])
+  }, [run.run_id, loaded])
 
   const onScroll = () => {
     const el = scroller.current
@@ -55,7 +57,7 @@ export function RunView({ run, width = 740, showThinking = true, showToolCalls =
     <div className={cn('relative flex min-h-0 flex-1 flex-col', className)}>
       <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto px-6 pt-6 pb-8 transition-[max-width] duration-150" style={{ maxWidth: width }}>
-          <RunLogView run={run} log={log} showThinking={showThinking} showToolCalls={showToolCalls} onOpenSubRun={onOpenSubRun} />
+          {log && <RunLogView run={run} log={log} showThinking={showThinking} showToolCalls={showToolCalls} onOpenSubRun={onOpenSubRun} />}
           <div className="mt-5 space-y-4">
             {questions.length > 0 && <WorkerQuestions questions={questions} run={run} allowSkip={allowSkip} />}
             {run.state === 'FAILED' && <RunFailedCard run={run} />}
@@ -70,7 +72,7 @@ export function RunView({ run, width = 740, showThinking = true, showToolCalls =
         </button>
       )}
       <div className="mx-auto w-full px-6 pb-4" style={{ maxWidth: width }}>
-        {running && <RunningRow run={run} active={activeStage(run)} />}
+        {running && <RunningRow run={run} active={log?.active ?? undefined} />}
         <Composer running={running} />
       </div>
     </div>
