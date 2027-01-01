@@ -766,6 +766,37 @@ pub fn dispatch(
         _ => bail!("Unknown skill action."),
     }
 }
+// Adds an inactive draft written by the app. It is reviewed like an upload.
+pub fn propose(
+    store: &Store,
+    p: &str,
+    a: &str,
+    name: &str,
+    description: &str,
+    body: &str,
+    source: &str,
+) -> Result<()> {
+    let mut lib = Library::load(store, p, a)?;
+    let id = slug(name);
+    let taken = lib.drafts.iter().any(|d| d["id"] == id) || lib.previous(&id)?.is_some();
+    let name = if taken {
+        format!("{name} {}", &digest(body)[..6])
+    } else {
+        name.into()
+    };
+    let text = format!(
+        "---\nname: {}\ndescription: {}\n---\n\n# {name}\n\n{body}\n",
+        json!(name),
+        json!(description)
+    );
+    if lib.draft(&text, "Skill", json!(source))?.is_some()
+        && let Some(draft) = lib.drafts.last_mut()
+    {
+        // Failed checks are repaired in Build. The reviewer can pick another scope.
+        draft["station"] = json!("build");
+    }
+    lib.save()
+}
 pub fn prompt(store: &Store, p: &str, chat: &Value, step: &Value) -> Result<String> {
     let a = crate::agent(&chat["agent"])?;
     let lib = Library::load(store, p, a)?;

@@ -138,8 +138,10 @@ impl Core {
     pub fn capture(&self, p: &str, chat: &Value) -> Result<()> {
         memory::capture(&self.store, p, chat)
     }
+    // Lock order is lake, then library. Nothing else holds both.
     pub fn learn(&self, p: &str, run: &Value) -> Result<Option<String>> {
-        let _guard = self.lake.lock();
+        let _lake = self.lake.lock();
+        let _library = self.library.lock();
         memory::learn(&self.store, p, run)
     }
     pub fn system_prompt(self: &Arc<Self>, p: &str, chat: &Value, lean: bool) -> Result<String> {

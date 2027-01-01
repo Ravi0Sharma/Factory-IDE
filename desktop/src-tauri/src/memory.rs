@@ -1,5 +1,5 @@
 use crate::{
-    array, evals,
+    array, evals, skills,
     store::{Store, atomic_write, cut, digest, now, read_json, write_json},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -350,7 +350,7 @@ fn lesson(run: &Value, errors: &[&Value], rejections: &[String], files: &[String
     text
 }
 // Proposes one lesson from a whole factory run. Returns the name of the saved note, if any.
-// The caller holds the lake lock.
+// The caller holds the lake and library locks, since this updates both registries.
 pub fn learn(store: &Store, p: &str, run: &Value) -> Result<Option<String>> {
     let mut seen = HashSet::new();
     let errors = array(&run["errors"])
@@ -446,7 +446,121 @@ pub fn learn(store: &Store, p: &str, run: &Value) -> Result<Option<String>> {
     lessons.drain(..lessons.len().saturating_sub(1000));
     data["lessons"] = json!(lessons);
     write_json(&file, &data)?;
+    // The lesson is safe by now. A failed proposal is tried again at the next lesson.
+    match propose(store, p, &folder, &mut data, run, &errors) {
+        Ok(true) => write_json(&file, &data)?,
+        Ok(false) => {}
+        Err(e) => eprintln!("Could not propose a skill: {e:#}"),
+    }
     Ok(Some(name))
+}
+// Three runs with the same check error become one inactive draft. A person still has to approve it.
+fn propose(
+    store: &Store,
+    p: &str,
+    folder: &Path,
+    data: &mut Value,
+    run: &Value,
+    errors: &[&Value],
+) -> Result<bool> {
+    let latest = latest(data);
+    let known = array(&data["skills"]);
+    let mut found = Vec::<(String, &str, &str, Vec<(String, String)>)>::new();
+    for key in errors.iter().filter_map(|e| e["key"].as_str()) {
+        let Some((check, error)) = check_key(key) else {
+            continue;
+        };
+        let id = digest(key);
+        if known.iter().any(|k| *k == id) {
+            continue;
+        }
+        let mut runs = HashSet::new();
+        let mut lessons = Vec::new();
+        for l in array(&data["lessons"]).iter().rev() {
+            let name = l["name"].as_str().unwrap_or("");
+            if array(&l["errors"]).iter().any(|e| *e == id)
+                && !latest
+                    .get(name)
+                    .is_some_and(|r| r["status"] == "retired" || r["status"] == "conflict")
+                && let Ok(text) = read_local(&folder.join(name), LIMIT)
+                && runs.insert(l["run"].as_str().unwrap_or(""))
+            {
+                lessons.push((name.to_owned(), text));
+            }
+        }
+        // Without a single solution there is nothing to teach yet.
+        if lessons.len() >= 3
+            && lessons
+                .iter()
+                .any(|(_, t)| t.lines().any(|s| s.starts_with(SOLVED)))
+        {
+            found.push((id, check, error, lessons));
+        }
+    }
+    let Some((_, check, error, lessons)) = found.first() else {
+        return Ok(false);
+    };
+    // Backticks mark the skill file in the prompt, so none may come from a log.
+    let text = |s: &str, n| tidy(&json!(s), n).replace('`', "'");
+    let (check, error) = (text(check, 60), text(error, 300));
+    let mut steps = Vec::new();
+    let mut files = Vec::new();
+    for (_, text) in lessons {
+        for s in text.lines().filter_map(|s| s.strip_prefix(SOLVED)) {
+            let s = tidy(&json!(s), 700);
+            if !steps.contains(&s) && steps.len() < 5 {
+                steps.push(s);
+            }
+        }
+        for f in front_files(text) {
+            if !files.contains(&f) && files.len() < 10 {
+                files.push(f);
+            }
+        }
+    }
+    let list = |rows: Vec<String>| rows.join("\n");
+    let mut body = format!(
+        "Use this when the {check} check fails with:\n\n> {error}\n\n## What solved it before\n\n{}\n",
+        list(
+            steps
+                .iter()
+                .enumerate()
+                .map(|(i, s)| format!("{}. {s}", i + 1))
+                .collect()
+        )
+    );
+    if !files.is_empty() {
+        body.push_str(&format!(
+            "\n## Files involved\n\n{}\n",
+            list(files.iter().map(|f| format!("- {f}")).collect())
+        ));
+    }
+    body.push_str(&format!(
+        "\n## Before you finish\n\nRun the {check} check again. If the error remains, look for a new cause instead of repeating the same fix.\n\n## Based on these lessons\n\n{}",
+        list(lessons.iter().take(10).map(|(name, _)| format!("- {name}")).collect())
+    ));
+    skills::propose(
+        store,
+        p,
+        crate::agent(&run["agent"])?,
+        &short(&format!("Fix {check}: {error}"), 50),
+        &format!(
+            "Use when the {check} check fails with: {}",
+            short(&error, 120)
+        ),
+        &body,
+        &format!("Proposed from {} lessons", lessons.len()),
+    )?;
+    // Errors that always came together share this draft.
+    let ids = found
+        .iter()
+        .filter(|f| f.3 == *lessons)
+        .map(|f| json!(f.0))
+        .collect::<Vec<_>>();
+    let mut skills = known.to_vec();
+    skills.extend(ids);
+    data["skills"] = json!(skills);
+    Ok(true)
 }
 fn front_files(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n");
@@ -869,6 +983,11 @@ mod tests {
             self.review(&name, "approved", files, "");
             name
         }
+        fn skills(&self, method: &str, v: Value) -> Value {
+            self.core
+                .dispatch(method, &[json!(self.p), json!("codex"), v])
+                .unwrap()
+        }
         fn learn(&self, run: &Value) -> Option<String> {
             self.core.learn(&self.p, run).unwrap()
         }
@@ -1110,6 +1229,73 @@ mod tests {
         r["previous"] = json!("../../ide.json");
         s.learn(&r).unwrap();
         assert_eq!(count(), 5);
+    }
+
+    #[test]
+    fn the_third_run_with_the_same_error_proposes_one_inactive_skill() {
+        let s = Setup::new();
+        let drafts = || array(&s.skills("skillReviews", Value::Null)["drafts"]).to_vec();
+        let retired = s.learn(&run("bead-0")).unwrap();
+        s.review(&retired, "retired", &[], "");
+        let first = s.learn(&run("bead-1")).unwrap();
+        let mut again = run("bead-1");
+        again["fix"] = json!("Another go.");
+        s.learn(&again).unwrap();
+        s.learn(&run("bead-2")).unwrap();
+        assert!(drafts().is_empty(), "two runs are not enough");
+
+        s.learn(&run("bead-3")).unwrap();
+        let found = drafts();
+        assert_eq!(found.len(), 1);
+        let text = found[0]["text"].as_str().unwrap();
+        assert_eq!(found[0]["name"], "Fix unit: Expected 200, got 500");
+        assert_eq!(
+            found[0]["description"],
+            "Use when the unit check fails with: Expected 200, got 500"
+        );
+        assert!(text.contains("1. Refresh the cookie before the redirect."));
+        assert!(text.contains("- src/login.js") && !text.contains("bead"));
+        assert!(!text.contains(&retired) && !text.contains(&first));
+        assert!(array(&s.skills("listSkills", Value::Null)).is_empty());
+        assert!(!Path::new(&s.p).join(".agents").exists());
+
+        s.learn(&run("bead-4")).unwrap();
+        assert_eq!(drafts().len(), 1);
+        s.skills(
+            "reviewSkill",
+            json!({"action":"discard","id":found[0]["id"],"hash":found[0]["hash"]}),
+        );
+        s.learn(&run("bead-5")).unwrap();
+        assert!(drafts().is_empty(), "a discarded draft stays away");
+    }
+
+    #[test]
+    fn a_skill_needs_a_solution_and_a_check() {
+        let s = Setup::new();
+        let drafts = || array(&s.skills("skillReviews", Value::Null)["drafts"]).len();
+        for i in 0..4 {
+            let mut r = run(&format!("review-{i}"));
+            r["errors"] = json!([{"key":"review Too broad","feedback":"Too broad"}]);
+            s.learn(&r);
+            let mut r = run(&format!("stopped-{i}"));
+            r["outcome"] = json!("stopped");
+            s.learn(&r);
+        }
+        assert_eq!(drafts(), 0);
+        s.learn(&run("ready"));
+        assert_eq!(drafts(), 1);
+        // Approval goes through the same review as an upload, and settles the error for good.
+        let draft = s.skills("skillReviews", Value::Null)["drafts"][0].clone();
+        let mut v = json!({"action":"approve","id":draft["id"],"hash":draft["hash"],"previous":draft["previous"],"station":draft["station"]});
+        assert!(
+            s.core
+                .dispatch("reviewSkill", &[json!(s.p), json!("codex"), v.clone()])
+                .is_err()
+        );
+        v["consent"] = json!(true);
+        s.skills("reviewSkill", v);
+        s.learn(&run("later"));
+        assert_eq!(drafts(), 0);
     }
 
     #[test]
