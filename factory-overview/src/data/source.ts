@@ -2,6 +2,8 @@
 // Inside AgentIde it comes from the `overview` Tauri command, through the AgentIde window's bridge. For `npm run dev` and tests it is read from
 // src/data/dataset.json, which `npm run dataset` writes with the Rust `overview-dataset` binary.
 // Data modules read their part synchronously with `ds('factory')`, so the dataset must be loaded first.
+import { tauriBridge } from '@/lib/desktop'
+
 const KEY = '__AGENTIDE_FACTORY__'
 type Dataset = Record<string, Record<string, unknown>>
 const holder = globalThis as unknown as Record<string, Dataset | undefined>
@@ -19,16 +21,11 @@ export function setDataset(data: Dataset) {
   holder[KEY] = data
 }
 
-type TauriWindow = { __TAURI__?: { core: { invoke: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T> } } }
-
 export async function loadDataset() {
   if (holder[KEY]) return
   // Inlined (not IN_DESKTOP) so Vite folds it at build time and the desktop bundle drops dataset.json.
   if (import.meta.env.MODE === 'desktop') {
-    // Shown as a workspace view, the factory overview is a same-origin frame of the AgentIde window: use its bridge.
-    const tauri = (window as unknown as TauriWindow).__TAURI__ ?? (window.parent as unknown as TauriWindow).__TAURI__
-    if (!tauri) throw new Error('Open the factory from AgentIde.')
-    setDataset(await tauri.core.invoke<Dataset>('overview', { method: 'dataset' }))
+    setDataset(await tauriBridge().core.invoke<Dataset>('overview', { method: 'dataset' }))
   } else {
     // `?url` keeps TypeScript from inferring a type for the large JSON file.
     const url = (await import('./dataset.json?url')).default
