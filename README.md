@@ -11,7 +11,7 @@ Each project has these pages in the sidebar:
 
 | Page | Shows |
 |---|---|
-| **Home** | Runs that need you, have paused, are moving or became ready this week. |
+| **Home** | One decision at a time, answered with yes, no or later (`Y`, `N`, `L`). Then runs that have paused, are moving or became ready this week. |
 | **Board** | Runs and tasks by stage: Intake, Triage, Plan, Build, Verify, Review, Ready. |
 | **Runs** | Every run with its stage, state, checks, changes and cost. |
 | **Metrics** | Runs, time to ready, checks and cost, counted from the project's own runs. |
@@ -60,6 +60,14 @@ The generated demo data those pages used to show is saved in [docs/synthetic-dat
 | Text and docs | `no-comments`, `unslop`, Humanizer, avoid-ai-writing, Diagram Design |
 
 **SkillSpector** checks imported skills before use. **Evals** compare a task with and without a skill.
+
+## Decisions
+
+A run that needs you asks one question and shows its risk, checks and the reviewer's verdict. Logs and diffs are on the run page.
+
+- **Yes** to a change applies only to the version you were shown. If the files change first, it has to be verified again.
+- **No** asks what should change and sends the run back to Build. It does not use up automatic repairs.
+- **Later** moves the decision last until you leave Home.
 
 ## Run modes
 
