@@ -27,14 +27,14 @@ Cards that belong to a factory run move with the run. Other cards can be dragged
 |---|---|
 | **Intake → Triage** | Beads collects tasks. Triage sets the goal, allowed files and how to verify. |
 | **Plan → Build** | Plan splits the work into milestones. Build does one at a time. |
-| **Blast Radius → Verify** | Finds affected parts and picks tests. When in doubt, the highest risk applies. |
+| **Blast Radius → Verify** | Finds affected parts and picks tests. Lint, format and type checks run before the tests. When in doubt, the highest risk applies. |
 | **Review → Ready** | A separate agent reviews when needed. Ready requires passing checks, and a human decision at High risk. |
 
 ## How AgentIde steers the work
 
 - **Context Engineering** pulls in relevant rules, skills and decisions. Handoff is prepared at 40 % and the session switches at 50 %.
 - **Harness Engineering** controls tools, write access and budgets. Repeated failures pause the work.
-- **Graph Engineering** connects the stations. Graphify maps code dependencies and the run graph picks the next step.
+- **Graph Engineering** connects the stations. The app finds which files import a change in JavaScript, TypeScript, Rust and Python, and the run graph picks the next step.
 
 ## Code
 
@@ -48,8 +48,32 @@ The generated demo data those pages used to show is saved in [docs/synthetic-dat
 - **Obsidian** – stores decisions and lessons in the Context Lake.
 - **tmux** – runs the terminal sessions.
 - **rtk** – shortens terminal output.
+## Checks before skills
+
+What a program can decide is a check in `factory.json`. A new factory picks up the `lint`, `typecheck`, `check`, `fmt` and `format` scripts in `package.json`, as long as they end by themselves and change no files. A skill only describes a way of working.
+
+## Starter skills
+
+Add these under **Settings → Skills → Starter skills**. Each one is an inactive draft until you have reviewed and approved it.
+
+| Skill | Step | Does |
+|---|---|---|
+| **Grill me** | Triage | Asks until the plan has no open decisions. |
+| **Ponytail** | Build | Makes the smallest change that solves the whole task. |
+| **Root cause** | Build | Finds the cause before it proposes a fix. |
+| **TDD** | Build | Writes a failing test before the fix. |
+| **Frontend design** | Build | Makes deliberate design choices for user interfaces. |
+| **Blast radius** | Review, medium and high risk | Looks for what breaks outside the diff. |
+| **Caveman** | Chat without a step | Gives short replies and keeps the facts. |
+| **Verification guide** | Chat without a step | Writes the `TESTING.md` that Verify and Review read. |
+| **Eval interview** | Chat without a step | Asks what "better" means and writes eval tasks. |
+| **Unslop** | Chat without a step | Removes AI patterns from text. |
+
+Sources and licenses are in [NOTICE.txt](desktop/src-tauri/starters/NOTICE.txt).
 
 ## Skills on demand
+
+Import these yourself when you need them.
 
 | Area | Skills |
 |---|---|
