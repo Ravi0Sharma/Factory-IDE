@@ -1,7 +1,7 @@
 // Content for the pages that external links land on (/external/destination/:id and /external/admin).
-// Changed files and pull request summaries come from the AgentIde backend (desktop/src-tauri/src/overview/destinations.rs).
-import { factory } from './factory'
-import { topLevelRuns } from './runs'
+// Changed files and pull request summaries come from the AgentIde backend (desktop/src-tauri/src/overview/destinations.rs),
+// and its `destinations.resolve` query says what a link points at.
+import { query } from '@/api/overview'
 import { ds } from './source'
 import type { PullRequest, Run } from './types'
 
@@ -17,28 +17,11 @@ export const prSummary = (run: Run, pr: PullRequest): string => data.prSummaries
 
 export type Destination =
   | { kind: 'pr'; pr: PullRequest; run: Run }
-  | { kind: 'linear'; key: string; run?: Run }
+  | { kind: 'linear'; key: string; run: Run | null }
   | { kind: 'slack'; channel: string; runs: Run[] }
-  | { kind: 'repo'; name: string; repo?: { name: string; kind: string }; runs: Run[] }
+  | { kind: 'repo'; name: string; repo: { name: string; kind: string } | null; runs: Run[] }
   | { kind: 'admin' }
   | { kind: 'unknown'; id: string }
 
-export function resolveDestination(id: string | undefined): Destination {
-  if (!id) return { kind: 'admin' }
-  let m = /^pr-(\d+)$/.exec(id)
-  if (m) {
-    const n = Number(m[1])
-    const run = topLevelRuns.find((r) => r.artifacts.prs.some((p) => p.number === n))
-    if (run) return { kind: 'pr', run, pr: run.artifacts.prs.find((p) => p.number === n)! }
-  }
-  m = /^linear-(.+)$/.exec(id)
-  if (m) return { kind: 'linear', key: m[1], run: topLevelRuns.find((r) => r.metadata.source_ref === m![1]) }
-  m = /^slack-(.+)$/.exec(id)
-  if (m) return { kind: 'slack', channel: m[1], runs: topLevelRuns.filter((r) => r.metadata.source_ref === `#${m![1]}`).slice(0, 5) }
-  m = /^repo-(.+)$/.exec(id)
-  if (m) {
-    const name = m[1].replace(/^agentide\//, '')
-    return { kind: 'repo', name, repo: factory.repositories.find((r) => r.name === `agentide/${name}`), runs: topLevelRuns.filter((r) => r.artifacts.prs.some((p) => p.repo === `agentide/${name}`)).slice(0, 5) }
-  }
-  return { kind: 'unknown', id }
-}
+// `pr-1207`, `linear-AIDE-12`, `slack-eng`, `repo-agentide/web`; no id is the admin panel.
+export const resolveDestination = (id: string | undefined) => query<Destination>('destinations.resolve', { id: id ?? null })

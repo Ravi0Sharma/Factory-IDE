@@ -1,11 +1,12 @@
 // Where external links land (/external/destination/:id and /external/admin): a 448 px white panel slides in from
 // the right over the dimmed app and explains what the link opens once the factory is connected.
 import { ArrowLeft, ExternalLink, FileText, GitBranch, X } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PRBadge, SourceMark, StatePill } from '@/components/run'
 import { IconButton, Pill } from '@/components/ui'
-import { changedFiles, prSummary, resolveDestination, type Destination as Dest } from '@/data/b-destinations'
+import { useOverview } from '@/api/overview'
+import { changedFiles, prSummary, type Destination as Dest } from '@/data/b-destinations'
 import { PRODUCT, factory } from '@/data/factory'
 import { relativeTime } from '@/lib/format'
 import { useTitle } from '@/shell/Page'
@@ -129,8 +130,8 @@ function Body({ d }: { d: Dest }) {
 export default function Destination() {
   const { destinationId } = useParams()
   const navigate = useNavigate()
-  const d = useMemo(() => resolveDestination(destinationId), [destinationId])
-  useTitle(d.kind === 'pr' ? `#${d.pr.number} ${d.pr.title}` : d.kind === 'admin' ? 'Admin panel' : 'External link')
+  const d = useOverview<Dest>('destinations.resolve', { id: destinationId ?? null }).data
+  useTitle(d?.kind === 'pr' ? `#${d.pr.number} ${d.pr.title}` : d?.kind === 'admin' ? 'Admin panel' : 'External link')
   const close = () => navigate(paths.blueprint)
   return (
     <div className="relative h-full">
@@ -143,7 +144,7 @@ export default function Destination() {
           <span className="text-sm text-fg-muted">Opened from {PRODUCT}</span>
           <IconButton label="Close" onPress={close}><X className="size-4" /></IconButton>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5"><Body d={d} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">{d && <Body d={d} />}</div>
       </aside>
     </div>
   )
