@@ -149,6 +149,14 @@ pub fn graph(p: &str) -> &'static str {
         _ => "none",
     }
 }
+/// How to find code here. The text only changes when a graph appears or goes away, since new instructions are resent in full.
+pub fn lookup(p: &str) -> &'static str {
+    if graph(p) == "ready" {
+        "To find a name or text, use your search tool or grep and read only the parts that match. To learn what depends on something, run graphify affected \"<name or file>\". For how parts connect, run graphify explain \"<name>\", graphify path \"<a>\" \"<b>\" or graphify query \"<question>\". The graph is a snapshot, so confirm its answer in the source. A missing link proves nothing."
+    } else {
+        "To find code, search for the name or text with your search tool or grep and read only the parts that match. Before changing a shared function, search for its callers."
+    }
+}
 pub fn install(p: &str, a: &str) -> Result<()> {
     ensure!(probe(p), "Install or upgrade rtk first.");
     hook(p, a, true)?;

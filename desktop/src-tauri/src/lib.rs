@@ -133,6 +133,7 @@ impl Core {
         if !managed || chat["factory"].is_null() {
             parts.push(chat::REPLY_NOTE.into());
         }
+        parts.push(integrations::lookup(p).into());
         let step = self
             .store
             .list_steps(p)?
