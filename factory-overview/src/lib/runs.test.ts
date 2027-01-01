@@ -2,22 +2,25 @@ import { describe, expect, it } from 'vitest'
 import type { Config, Reply, Run } from '@/api/types'
 import { canvasSize, edgePath, nodePoint, toConfig } from '@/pages/blueprint/layout'
 import { areaGraph, areaOf, fileGraph, fileRows, folderGraph, place } from '@/pages/dependencies/graph'
-import { inbox, evidence, question } from './decisions'
+import { evidence, inbox, measured, question } from './decisions'
 import { completeRuns } from './runs'
 import { filterRuns, stations } from './stations'
 
 const now = new Date(2027, 0, 15, 12).getTime()
 const run = (r: Partial<Run>): Run => ({
   id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', ask: null, risk: null,
-  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], rejected: 0, reopened: 0, outcome: null, used: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], rejected: 0, reopened: 0, outcome: null, landed: null, measure: null, used: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
 })
 
 describe('completeRuns', () => {
   it('fills in what an older backend does not send', () => {
-    const { rejected: _1, reopened: _2, outcome: _3, used: _4, ...old } = run({})
-    const list = { active: true, mode: null, busy: false, queue: false, runs: [old as Run, run({ rejected: 2, used: [{ kind: 'note', name: 'a', version: null }] })] }
+    const { rejected: _1, reopened: _2, outcome: _3, used: _4, landed: _5, measure: _6, ...old } = run({})
+    const list = { active: true, mode: null, busy: false, queue: false, guards: [], runs: [old as Run, run({ rejected: 2, used: [{ kind: 'note', name: 'a', version: null }] })] }
     expect(completeRuns(list).runs[0]).toMatchObject({ rejected: 0, reopened: 0, outcome: null, used: [] })
+    expect(completeRuns(list).runs[0]).toMatchObject({ landed: null, measure: null })
     expect(completeRuns(list).runs[1]).toEqual(list.runs[1])
+    const { guards: _, ...before } = list
+    expect(completeRuns(before as never).guards).toEqual([])
   })
 })
 
@@ -44,8 +47,21 @@ describe('decisions', () => {
     expect(inbox([waiting('a')], replies, []).map((i) => i.id)).toEqual(['a', 'question', 'hands', 'read', 'broken'])
     expect(inbox([waiting('a')], replies, ['a']).map((i) => i.id).at(-1)).toBe('a')
   })
+  it('puts suggested guards after everything that waits for an answer', () => {
+    const guard = { id: 'g', title: 'unit: timeout', text: '', files: [], created: '' }
+    expect(inbox([waiting('a')], [], [], [guard]).map((i) => i.id)).toEqual(['a', 'g'])
+    expect(inbox([waiting('a')], [], ['a'], [guard]).map((i) => i.id)).toEqual(['g', 'a'])
+  })
+  it('shows what was measured before and after, and what was put back', () => {
+    const measure = { check: 'speed', goal: 'atMost' as const, value: 1, before: 2.5, now: 0.8 }
+    const landing = run({ state: 'needs_you', stage: 'human', ask: { kind: 'land', chatId: 'c' }, measure })
+    expect(Object.fromEntries(evidence(landing, { busy: false, putBack: ['a', 'b'] }))).toEqual({ speed: '2.5 → 0.8 (at most 1)', 'Put back': '2 outside the contract', Reviewer: 'Not required' })
+    expect(measured({ ...measure, goal: 'atLeast', before: null })).toBe('0.8 (at least 1)')
+    expect(measured({ ...measure, now: null })).toContain('not measured yet')
+  })
   it('only asks for feedback when a no sends the change back', () => {
     const ask = (kind: Parameters<typeof question>[1]) => question(run({ stage: 'verify' }), kind)
+    expect(ask('land')).toMatchObject({ no: 'Send back', feedback: true })
     expect([ask('change').feedback, ask('risk').feedback, ask('build').feedback]).toEqual([true, true, false])
     expect(ask('step')).toMatchObject({ title: 'Run Verify?', no: null })
     expect([ask('contract').yes, ask('interrupted').yes]).toEqual([null, null])

@@ -19,6 +19,9 @@ export function Rules({ config, templates, onChange }: { config: Config; templat
       <Section title="How runs move">
         <Field label="Run mode" hint={modes[config.mode]}><Select value={config.mode} options={(Object.keys(modes) as Config['mode'][]).map((m) => [m, m])} onChange={(mode) => set({ mode })} /></Field>
         <Field label="Review from"><Select value={config.review} options={[['always', 'Always'], ['medium', 'Medium risk'], ['high', 'High risk'], ['never', 'Never']]} onChange={(review) => set({ review })} /></Field>
+        <Field label="Runs at the same time (1 to 3)" hint="Each run works in its own copy of the project."><Num value={config.parallel ?? 1} onChange={(parallel) => set({ parallel })} /></Field>
+        {config.mode === 'Autonomous' && <Check checked={!!config.autoStart} onChange={(autoStart) => set({ autoStart })}>Start approved tasks without pressing Start queue</Check>}
+        <Check checked={config.commit !== false} onChange={(commit) => set({ commit })}>Commit a change when I say yes to it. Nothing is pushed.</Check>
       </Section>
       <Section title="Paths and risk" note="Files that match no line always count as high risk.">
         {config.lines.map((l, i) => (

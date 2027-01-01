@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { call, host, onChange } from './host'
 import { errorToast } from '@/components/ui'
 import { completeRuns } from '@/lib/runs'
-import type { CodeGraph, Config, Factory, Reply, Report, RoleId, Run, RunAsk, RunList, Skill, Step } from './types'
+import type { Guard, Proof, CodeGraph, Config, Factory, Reply, Report, RoleId, Run, RunAsk, RunList, Skill, Step } from './types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
 onChange(() => void queryClient.invalidateQueries())
@@ -27,6 +27,8 @@ export const useRuns = () => useProjectQuery(['runs'], async (p) => completeRuns
 export const useReplies = () => useProjectQuery(['replies'], (p) => call<{ replies: Reply[] }>('listReplies', p))
 export const useReport = (chatId: string | null | undefined) =>
   useProjectQuery(['report', chatId], (p) => call<Report | null>('factoryReport', p, chatId), { enabled: !!chatId })
+export const useProof = (chatId: string, proof: Proof, open: boolean) =>
+  useProjectQuery(['proof', proof.file], (p) => call<{ image?: string; text?: string }>('runProof', p, chatId, proof.file), { enabled: open })
 export const useFactory = () => useProjectQuery(['factory'], (p) => call<Factory>('getFactory', p))
 export const useSteps = () => useProjectQuery(['steps'], (p) => call<Step[]>('listSteps', p))
 export const useSkills = (agent: string) => useProjectQuery(['skills', agent], (p) => call<Skill[]>('listSkills', p, agent))
@@ -47,7 +49,7 @@ export function useAnswer() {
   return useMutation({
     mutationFn: ({ run, ask, yes, version, feedback }: Answer) => {
       if (ask.kind === 'build' || ask.kind === 'contract') return call('decideBuild', project!, ask.chatId, yes)
-      return call('factoryAction', project!, ask.chatId, yes ? run.stage : 'reject', { version, feedback })
+      return call('factoryAction', project!, ask.chatId, yes ? (ask.kind === 'land' ? 'land' : run.stage) : 'reject', { version, feedback })
     },
     onError: (error) => errorToast('Your answer did not go through', error.message),
     onSettled: changed,
@@ -70,6 +72,17 @@ export function useAnswerReply() {
   return useMutation({
     mutationFn: ({ reply, text }: { reply: Reply; text?: string }) =>
       text ? call('sendMessage', project!, reply.chatId, text) : call('readReply', project!, reply.chatId, reply.messageId, true),
+    onError: (error) => errorToast('Your answer did not go through', error.message),
+    onSettled: changed,
+  })
+}
+
+// Yes makes a chat with a contract to approve. No puts the suggestion away for good.
+export function useAnswerGuard() {
+  const project = useProject()
+  return useMutation({
+    mutationFn: ({ guard, yes }: { guard: Guard; yes: boolean }) => call<{ chatId?: string }>('answerGuard', project!, guard.id, yes),
+    onSuccess: ({ chatId }) => { if (chatId) host().openChat(chatId) },
     onError: (error) => errorToast('Your answer did not go through', error.message),
     onSettled: changed,
   })

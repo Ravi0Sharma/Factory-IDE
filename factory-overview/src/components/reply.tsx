@@ -66,7 +66,7 @@ export function ReplyCard({ reply, busy, onLater }: Props) {
           </div>
         </>
       )}
-      {busy && <p className="mt-3 text-xs text-fg-3">A run is working in this project. You can answer when it stops.</p>}
+      {busy && <p className="mt-3 text-xs text-fg-3">Other runs are working in this project. You can answer when one of them stops.</p>}
     </Card>
   )
 }

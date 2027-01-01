@@ -6,12 +6,13 @@ import { host } from '@/api/host'
 import { useReport, useRuns } from '@/api/hooks'
 import type { Report, Run, Station } from '@/api/types'
 import { Decision } from '@/components/decision'
+import { ProofList } from '@/components/proof'
 import { OpenChat, RowsSkeleton, StateBadge } from '@/components/run'
 import { Button, Card, Empty, LoadingState } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { useNow } from '@/lib/clock'
 import { duration, formatDateTime, num, relativeTime, usd } from '@/lib/format'
-import { verdicts } from '@/lib/decisions'
+import { measured, verdicts } from '@/lib/decisions'
 import { agentName, outcomeColor, outcomeName, roleName, stateColor, stationName, stations } from '@/lib/stations'
 import { Page } from '@/shell/Page'
 
@@ -49,6 +50,7 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
     ...(run.managed ? [['Working time', `${Math.round(run.activeMs / 60_000)}${run.minuteLimit ? ` of ${run.minuteLimit}` : ''} min`], ['Tokens', `${num(run.tokens)}${run.tokenLimit ? ` of ${num(run.tokenLimit)}` : ''}`], ...(run.reviewTokens ? [['Review tokens', `${num(run.reviewTokens)}${run.reviewTokenLimit ? ` of ${num(run.reviewTokenLimit)}` : ''}`]] : []), ['Repairs', String(run.attempts)]] as [string, ReactNode][] : []),
     ...(run.rejected ? [['Sent back', times(run.rejected)] as [string, ReactNode]] : []),
     ...(run.reopened ? [['Reopened', times(run.reopened)] as [string, ReactNode]] : []),
+    ...(run.measure ? [[run.measure.check, measured(run.measure)] as [string, ReactNode]] : []),
     ...(run.costUsd !== null ? [['Cost', usd(run.costUsd)] as [string, ReactNode]] : []),
   ]
   return (
@@ -71,6 +73,12 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
           ))}</ul>
           {!run.chats.length && <p className="text-fg-3">The chats on this run were deleted.</p>}
         </Section>
+        {run.chatId && run.state !== 'needs_you' && !!report?.proof?.length && <Section title="Proof"><ProofList chatId={run.chatId} proof={report.proof} /></Section>}
+        {run.landed && (
+          <Section title="In the project">
+            <p className="text-fg-2">{run.landed.commit ? <>Committed on {run.landed.branch} as <code title={run.landed.commit}>{run.landed.commit.slice(0, 7)}</code>. Nothing was pushed.</> : run.landed.note}</p>
+          </Section>
+        )}
         {run.outcome && (
           <Section title="After Ready">
             <p className="flex items-center gap-2 font-medium"><span aria-hidden className="size-2 rounded-full" style={{ background: outcomeColor[run.outcome.state] }} />{outcomeName[run.outcome.state]}</p>
@@ -121,6 +129,7 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
                 <p className="mt-2 text-xs text-fg-3">Before</p><pre className="max-h-60 overflow-auto rounded bg-surface-2 p-2 text-xs">{e.original ?? '(new file)'}</pre>
                 <p className="mt-2 text-xs text-fg-3">After</p><pre className="max-h-60 overflow-auto rounded bg-surface-2 p-2 text-xs">{e.value}</pre></details>
             )) : <ul className="space-y-1 font-mono text-xs">{run.changes.map((c) => <li key={c} className="truncate">{c}</li>)}</ul>}
+            {!!report?.putBack?.length && <p className="mt-3 text-xs break-words text-fg-3">Put back, outside the contract: {report.putBack.join(', ')}</p>}
           </Section>
         )}
         {run.history.length > 0 && (

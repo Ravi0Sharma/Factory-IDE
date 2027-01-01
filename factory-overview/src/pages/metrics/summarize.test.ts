@@ -6,7 +6,7 @@ const now = new Date(2027, 0, 15, 12).getTime()
 const minute = 60_000, day = 86_400_000
 const run = (r: Partial<Run>): Run => ({
   id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', ask: null, risk: null,
-  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], rejected: 0, reopened: 0, outcome: null, used: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], rejected: 0, reopened: 0, outcome: null, landed: null, measure: null, used: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
 })
 const ready = (r: Partial<Run> = {}, at = now) => run({ state: 'ready', stage: 'ready', readyAt: at, updatedAt: at, ...r })
 const many = (n: number, make: (i: number) => Run) => Array.from({ length: n }, (_, i) => make(i))

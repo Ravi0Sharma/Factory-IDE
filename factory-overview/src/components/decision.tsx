@@ -8,6 +8,7 @@ import { evidence, question, verdicts } from '@/lib/decisions'
 import { useAnswerKeys } from '@/lib/keys'
 import { roleName } from '@/lib/stations'
 import { AnswerBox } from './answer'
+import { ProofList } from './proof'
 import { Button, Card, Kbd } from './ui'
 
 type Props = { run: Run; busy: boolean; onLater?: () => void; details?: boolean }
@@ -27,7 +28,9 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
   const version = report.data?.run?.version
   const said = verdicts(report.data)
   const suggested = ask.kind === 'change' ? run.suggested : []
-  const needsVersion = ask.kind === 'change' || ask.kind === 'risk'
+  const aboutChange = ask.kind === 'change' || ask.kind === 'land'
+  const needsVersion = aboutChange || ask.kind === 'risk'
+  const proof = report.data?.proof ?? []
   const waiting = busy && run.managed
   const blocked = waiting || answer.isPending || askRole.isPending || (needsVersion && !version)
 
@@ -61,7 +64,8 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
           {evidence(run, report.data).map(([k, v]) => <div key={k}><dt className="text-xs text-fg-3">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
       )}
-      {ask.kind === 'change' && said.map((v) => v.feedback && (
+      {aboutChange && proof.length > 0 && <div className="mt-4"><ProofList chatId={ask.chatId} proof={proof} /></div>}
+      {aboutChange && said.map((v) => v.feedback && (
         <details key={v.id} className="mt-3 text-sm"><summary className="cursor-pointer text-fg-3">{roleName[v.id]} said</summary><p className="mt-1 whitespace-pre-wrap break-words text-fg-2">{v.feedback}</p></details>
       ))}
       {suggested.length > 0 && feedback === null && (
@@ -92,7 +96,7 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
         )}
         {details && <Link to={`/runs/${encodeURIComponent(run.id)}`} className="ml-auto text-sm text-fg-3 hover:text-fg">Details</Link>}
       </div>
-      {waiting && <p className="mt-3 text-xs text-fg-3">Another run is working in this project. You can answer when it stops.</p>}
+      {waiting && <p className="mt-3 text-xs text-fg-3">Other runs are working in this project. You can answer when one of them stops.</p>}
       {needsVersion && report.error && <p className="mt-3 text-xs text-fg-3">{report.error.message}</p>}
     </Card>
   )

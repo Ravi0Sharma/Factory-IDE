@@ -29,7 +29,7 @@ export function Activate({ config, active, saving, result, onResult, onActivate 
           <div className="space-y-2 rounded-lg border border-line p-3" data-risk={result.risk}>
             <p className="font-semibold" style={{ color: color[result.risk] }}>{result.risk[0].toUpperCase() + result.risk.slice(1)} risk</p>
             <p>{result.route.map((s) => stationName[s]).join(' → ')}</p>
-            <p className="text-fg-2">{result.uncertain ? 'The risk could not be settled, so the run would stop.' : result.requiresHuman ? 'You approve the verified change.' : 'No approval needed when all checks pass.'}</p>
+            <p className="text-fg-2">{result.uncertain ? 'The risk could not be settled, so the run would stop.' : result.requiresHuman ? 'You approve the verified change.' : 'When all checks pass, you only say yes to putting it in the project.'}</p>
             {result.reasons.length > 0 && <ul className="list-disc pl-4 text-xs text-fg-3">{result.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
             <p className="text-xs text-fg-3">Checks: {result.checks.join(', ')}</p>
           </div>

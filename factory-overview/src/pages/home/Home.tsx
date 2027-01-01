@@ -5,6 +5,7 @@ import { host } from '@/api/host'
 import { useReplies, useRuns } from '@/api/hooks'
 import type { Run } from '@/api/types'
 import { Decision } from '@/components/decision'
+import { GuardCard, GuardRow } from '@/components/guard'
 import { ReplyCard, ReplyRow } from '@/components/reply'
 import { RowsSkeleton, RunRow, RunRows } from '@/components/run'
 import { Button, Empty, LoadingState } from '@/components/ui'
@@ -20,7 +21,7 @@ export default function Home() {
   const now = useNow()
   const runs = data?.runs ?? []
   const [later, setLater] = useState<string[]>([])
-  const [next, ...waiting] = inbox(runs, replies.data?.replies ?? [], later)
+  const [next, ...waiting] = inbox(runs, replies.data?.replies ?? [], later, data?.guards)
   const sections: [string, Run[]][] = [
     ['Paused', runs.filter((r) => r.state === 'paused' || (r.state === 'needs_you' && !r.ask))],
     ['Running', runs.filter((r) => r.state === 'running' || r.state === 'queued')],
@@ -35,13 +36,16 @@ export default function Home() {
         <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
           {next && (
             <Section title="Needs you" count={waiting.length + 1}>
-              {next.run ? <Decision run={next.run} busy={busy} details onLater={onLater} /> : <ReplyCard key={next.id} reply={next.reply} busy={busy} onLater={onLater} />}
+              {next.run ? <Decision run={next.run} busy={busy} details onLater={onLater} />
+                : next.reply ? <ReplyCard key={next.id} reply={next.reply} busy={busy} onLater={onLater} />
+                  : <GuardCard key={next.id} guard={next.guard} onLater={onLater} />}
             </Section>
           )}
           {waiting.length > 0 && (
             <Section title="Up next" count={waiting.length}>
               <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
-                {waiting.map((item) => (item.run ? <RunRow key={item.id} run={item.run} now={now} /> : <ReplyRow key={item.id} reply={item.reply} now={now} />))}
+                {waiting.map((item) => (item.run ? <RunRow key={item.id} run={item.run} now={now} />
+                  : item.reply ? <ReplyRow key={item.id} reply={item.reply} now={now} /> : <GuardRow key={item.id} guard={item.guard} />))}
               </ul>
             </Section>
           )}

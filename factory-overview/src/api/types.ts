@@ -5,7 +5,7 @@ export type Risk = 'low' | 'medium' | 'high'
 export type AgentId = 'claude' | 'codex' | 'gemini'
 
 // What a run that needs you asks. `chatId` is the chat that takes the answer.
-export type AskKind = 'change' | 'risk' | 'step' | 'build' | 'contract' | 'interrupted'
+export type AskKind = 'change' | 'land' | 'risk' | 'step' | 'build' | 'contract' | 'interrupted'
 export type RunAsk = { kind: AskKind; chatId: string }
 
 // Who reviews a change (desktop/src-tauri/src/factory/roles.rs).
@@ -15,6 +15,14 @@ export type Role = { id: RoleId; why: string }
 export type RunChat = { id: string; title: string; agent: string; stepId: string | null; running: boolean }
 // What happened to the change after Ready. Null when the run never was ready, is unmanaged or changed no files.
 export type Outcome = { state: 'pending' | 'held' | 'reworked'; reason: string; commit: string | null; committedAt: number | null }
+// A picture or text an agent, a reviewer or a check saved to show that the change works.
+export type Proof = { file: string; name: string; from: string; image: boolean }
+// What the contract wants to improve, measured the same way before and after.
+export type Measure = { check: string; goal: 'atMost' | 'atLeast'; value: number; before: number | null; now: number | null }
+// The change is in the project. `note` says why it was not committed.
+export type Landed = { commit?: string | null; branch?: string | null; note?: string | null }
+// A mistake that keeps coming back, suggested as one change that stops it.
+export type Guard = { id: string; title: string; text: string; files: string[]; created: string }
 export type Used = { kind: 'note' | 'skill'; name: string; version: string | null }
 export type Run = {
   id: string
@@ -44,6 +52,8 @@ export type Run = {
   rejected: number // times a person sent the change back
   reopened: number // times work started again after Ready
   outcome: Outcome | null
+  landed: Landed | null
+  measure: Measure | null
   used: Used[] // approved notes and skills the run was given
   costUsd: number | null
   checks: { id: string; status: string; durationMs: number }[]
@@ -57,7 +67,7 @@ export type CodeGraph = {
   files: { path: string; changed: boolean }[]
   links: [from: number, to: number, count: number][] // positions in files; from uses to
 }
-export type RunList = { active: boolean; mode: string | null; busy: boolean; queue: boolean; runs: Run[] }
+export type RunList = { active: boolean; mode: string | null; busy: boolean; queue: boolean; runs: Run[]; guards: Guard[] }
 
 // Something an agent said that waits for the user (chat/inbox.rs). `text` is the reply without its question.
 export type Reply = {
@@ -86,6 +96,8 @@ export type Report = {
     review?: { ok: boolean; feedback: string; roles?: { id: RoleId; ok: boolean; feedback: string }[] } | null
   }
   edits?: { file: string; original: string | null; value: string }[]
+  proof?: Proof[]
+  putBack?: string[] | null // files the agent changed outside the contract
 }
 
 export type Condition = 'pass' | 'review' | 'high' | 'notHigh' | 'repair'
@@ -105,6 +117,9 @@ export type Config = {
   fromMedium: string[]
   timeoutSeconds: number
   maxRepairAttempts: number
+  parallel?: number
+  autoStart?: boolean
+  commit?: boolean
   taskBudget: { maxMinutes: number; maxTokens: number; maxReviewTokens?: number }
   [key: string]: unknown
 }
