@@ -26,7 +26,19 @@ fn step(core: &Core, project: &str, id: &str) -> Result<Option<Value>> {
         .find(|step| step["id"] == id))
 }
 
-fn start_build(core: &Arc<Core>, project: &str, chat: &mut Value) -> Result<()> {
+/// The task goes along with the message, because most permission modes do not let the agent run bd.
+pub fn with_task(text: &str, bead: &Value) -> String {
+    format!(
+        "{text}\n\n{} · {}\n\n{}",
+        string(&bead["id"]),
+        string(&bead["title"]),
+        string(&bead["body"])
+    )
+    .trim_end()
+    .into()
+}
+
+pub fn start_build(core: &Arc<Core>, project: &str, chat: &mut Value) -> Result<()> {
     if !core.store.has_project(project) {
         bail!("Project is no longer open.");
     }
@@ -52,7 +64,7 @@ fn start_build(core: &Arc<Core>, project: &str, chat: &mut Value) -> Result<()> 
         .unwrap_or_else(|| string(&chat["agent"]));
     let build = core.store.create_chat(project, &json!({"stepId":"build","agent": agent,"beadId":bead["id"],"title":format!("Build · {}",string(&bead["title"]))}))?;
     let id = string(&build["id"]);
-    let result = send(core, project, id, "Implement the linked task as approved in triage. Follow its recorded constraints and acceptance criteria.", false)
+    let result = send(core, project, id, &with_task("Implement the linked task as approved in triage. Follow its recorded constraints and acceptance criteria.", &bead), false)
         .and_then(|(result, _)| match result["error"].as_str() { Some(e) => Err(anyhow!("{e}")), None => Ok(()) });
     if let Err(error) = result {
         core.store.delete_chat(project, id)?;
