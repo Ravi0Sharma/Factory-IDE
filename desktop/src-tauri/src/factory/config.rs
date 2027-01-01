@@ -7,6 +7,29 @@ const LIMIT: u64 = 256 * 1024;
 fn context() -> Value {
     json!({"prepareAtPercent":40,"handoffAtPercent":50,"handoffTargetTokens":800,"unknownUsage":"handoffAtMilestone","skillLoading":"onDemand"})
 }
+/// Lint, format and type check scripts the project already has. They run first, since they are fast and always give the same answer.
+fn static_checks(dir: &Path) -> Vec<(String, Value)> {
+    let manifest = read(&dir.join("package.json")).unwrap_or_default();
+    let Some(scripts) = manifest["scripts"].as_object() else {
+        return vec![];
+    };
+    scripts
+        .iter()
+        .filter(|(name, script)| {
+            let script = s(script);
+            re(
+                r"^(lint|type-?check|check|fmt|format)(:[A-Za-z0-9_.-]+)*$",
+                name,
+            ) && !script.trim().is_empty()
+                // A check must end by itself and leave the files alone.
+                && !re(r"--(fix|write|watch)\b|\s-w\b", script)
+                && (!re(r"^(fmt|format)", name) || re(r"--(check|list-different)\b", script))
+        })
+        .map(|(name, _)| (name.replace([':', '.'], "-"), json!(["npm", "run", name])))
+        .filter(|(id, _)| id.len() <= 64)
+        .take(8)
+        .collect()
+}
 pub fn templates(root: &Path) -> Value {
     let desktop = root
         .join("desktop")
@@ -74,6 +97,7 @@ pub fn templates(root: &Path) -> Value {
         ),
     ];
     let mut result = Map::new();
+    let root_checks = static_checks(root);
     for (name, mut lines) in profiles {
         let rules = vec![".agentide/**", "package.json", "package-lock.json"];
         lines.push(("Rules and scripts", "high", rules.clone()));
@@ -103,7 +127,19 @@ pub fn templates(root: &Path) -> Value {
                 json!({"name":name,"risk":risk,"paths":paths})
             })
             .collect::<Vec<_>>();
-        result.insert(name.into(),json!({"version":1,"template":name,"cwd":cwd,"mode":"Factory","workflow":workflow,"context":context(),"unmatched":"high","checks":{"unit":["npm","test"],(extra):["npm","run",extra]},"required":["unit"],"lines":lines,"fromMedium":[extra],"review":"medium","highRequiresHuman":true,"maxRepairAttempts":3,"pauseAfterSameErrorWithoutProgress":2,"timeoutSeconds":300,"taskBudget":{"maxMinutes":30,"maxTokens":60000},"autoMerge":false}));
+        let found = if desktop {
+            static_checks(&root.join("desktop"))
+        } else {
+            root_checks.clone()
+        };
+        let mut checks = json!({"unit":["npm","test"],(extra):["npm","run",extra]});
+        let mut required = vec![];
+        for (id, command) in found {
+            checks[&id] = command;
+            required.push(id);
+        }
+        required.push("unit".into());
+        result.insert(name.into(),json!({"version":1,"template":name,"cwd":cwd,"mode":"Factory","workflow":workflow,"context":context(),"unmatched":"high","checks":checks,"required":required,"lines":lines,"fromMedium":[extra],"review":"medium","highRequiresHuman":true,"maxRepairAttempts":3,"pauseAfterSameErrorWithoutProgress":2,"timeoutSeconds":300,"taskBudget":{"maxMinutes":30,"maxTokens":60000},"autoMerge":false}));
     }
     Value::Object(result)
 }

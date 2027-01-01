@@ -316,6 +316,36 @@ fn graph_follows_rust_and_python_imports() {
         json!([{"from":"web/src/pages/Home.tsx","to":"web/src/lib/format.ts"}])
     );
 }
+#[test]
+fn existing_static_checks_run_before_tests() {
+    let p = project();
+    let root = p.path();
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"x","lint":"oxlint","lint:fix":"oxlint --fix","check:rust":"cargo clippy",
+        "check:watch":"tsc --watch","format":"prettier --write .","fmt:rust":"cargo fmt --check","typecheck":"tsc -b","prelint":"x"}}"#,
+    );
+    for template in config::templates(root).as_object().unwrap().values() {
+        config::validate(template).unwrap();
+        assert_eq!(
+            template["required"],
+            json!(["lint", "check-rust", "fmt-rust", "typecheck", "unit"])
+        );
+        assert_eq!(
+            template["checks"]["check-rust"],
+            json!(["npm", "run", "check:rust"])
+        );
+    }
+    let c = config(root);
+    let result = policy::assess(&c, &[json!("renderer/style.css")], &Value::Null, None);
+    assert_eq!(result["checks"], c["required"]);
+    // Saved rules are the user's own. New scripts never change them.
+    let mut c = c;
+    c["required"] = json!(["unit"]);
+    config::save(root, &c).unwrap();
+    assert_eq!(config(root)["required"], json!(["unit"]));
+}
 fn prepared(p: &Path, mode: &str, risk: &str, criteria: Value) -> (Value, Value, Value) {
     let mut c = config(p);
     c["mode"] = json!(mode);
