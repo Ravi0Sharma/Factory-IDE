@@ -446,6 +446,13 @@ fn mentions(text: &str, file: &str) -> bool {
             && !text[i + file.len()..].chars().next().is_some_and(inside)
     })
 }
+// Same shape as a recall result, so the reason shows up among the sources of the turn.
+pub fn unavailable(error: &anyhow::Error) -> String {
+    format!(
+        "Project notes could not be read. Continue without them.\n{}",
+        json!([{"name":"Project memory","why":format!("Could not be read: {error}")}])
+    )
+}
 pub fn recall(store: &Store, p: &str, chat: &Value, text: &str) -> Result<String> {
     let (folder, _, data) = registry(store, p)?;
     if array(&data["reviews"]).is_empty() {
@@ -583,7 +590,7 @@ mod tests {
     use std::{sync::Arc, time::Duration};
 
     struct Setup {
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
         core: Arc<Core>,
         p: String,
     }
@@ -600,7 +607,7 @@ mod tests {
             core.store
                 .update_project(&p, json!({"autoMemory":true}))
                 .unwrap();
-            Self { _dir: dir, core, p }
+            Self { dir, core, p }
         }
         fn folder(&self) -> PathBuf {
             location(&self.core.store, &self.p, true).unwrap().folder
@@ -768,5 +775,24 @@ mod tests {
         );
         let at = |text: &str| all.find(text).unwrap();
         assert!(at("Charlie") < at("Alpha") && at("Alpha") < at("Delta"));
+    }
+
+    #[test]
+    fn a_recall_error_is_visible_without_stopping_the_chat() {
+        let s = Setup::new();
+        let vault = s.dir.path().join("vault");
+        s.core
+            .store
+            .update_project(&s.p, json!({"vault":vault}))
+            .unwrap();
+        let text = s.core.recall(&s.p, &Value::Null, "login");
+        let rows: Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+        assert_eq!(rows[0]["name"], "Project memory");
+        assert!(
+            rows[0]["why"]
+                .as_str()
+                .unwrap()
+                .contains("vault is unavailable")
+        );
     }
 }

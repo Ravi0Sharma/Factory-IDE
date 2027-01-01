@@ -90,7 +90,7 @@ impl Core {
         self.desktop.confirm(message, detail)
     }
     pub fn recall(&self, p: &str, chat: &Value, text: &str) -> String {
-        memory::recall(&self.store, p, chat, text).unwrap_or_default()
+        memory::recall(&self.store, p, chat, text).unwrap_or_else(|e| memory::unavailable(&e))
     }
     /// Brings the code graph up to date. A project that has no graph and was never opened in the window is left alone.
     pub fn refresh_graph(&self, p: &str) {
