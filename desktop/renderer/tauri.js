@@ -10,7 +10,7 @@
     'listAgents', 'integrations', 'chooseVault', 'openMemory', 'saveMemory', 'autoMemory', 'installHook',
     'listChats', 'createChat', 'getChat', 'renameChat', 'deleteChat', 'sendMessage', 'stopChat', 'listReplies', 'readReply',
     'listSteps', 'saveStep', 'deleteStep',
-    'listSkills', 'setSkillEnabled', 'uploadSkills', 'starterSkills', 'deleteSkill',
+    'listSkills', 'setSkillEnabled', 'uploadSkills', 'starterSkills', 'buildGraph', 'deleteSkill',
     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild',
   ];
   const api = {};

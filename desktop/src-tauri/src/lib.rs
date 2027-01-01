@@ -13,8 +13,10 @@ use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 use store::Store;
 
@@ -63,6 +65,8 @@ pub struct Core {
     desktop: Arc<dyn Desktop>,
     library: Mutex<()>,
     lake: Mutex<()>,
+    /// Open projects whose code graph is kept up to date, with the reason if the first build was given up.
+    graphs: Mutex<HashMap<String, Option<String>>>,
 }
 impl Core {
     pub fn new(dir: PathBuf) -> Arc<Self> {
@@ -76,6 +80,7 @@ impl Core {
             desktop,
             library: Mutex::new(()),
             lake: Mutex::new(()),
+            graphs: Default::default(),
         })
     }
     pub fn emit(&self, event: Value) {
@@ -86,6 +91,26 @@ impl Core {
     }
     pub fn recall(&self, p: &str, chat: &Value, text: &str) -> String {
         memory::recall(&self.store, p, chat, text).unwrap_or_default()
+    }
+    /// Brings the code graph up to date. A project that has no graph and was never opened in the window is left alone.
+    pub fn refresh_graph(&self, p: &str) {
+        // Agents are told to confirm the graph in the source, so a slow or failed update must not stop the work.
+        if let Some(mut graphs) = self.graphs.try_lock_for(Duration::from_secs(10))
+            && (integrations::graph(p) == "ready" || graphs.get(p) == Some(&None))
+        {
+            let _ = Self::build_graph(&mut graphs, p);
+        }
+    }
+    fn build_graph(graphs: &mut HashMap<String, Option<String>>, p: &str) -> Result<()> {
+        let result = integrations::build_graph(p);
+        // A first build that takes too long would take as long next time, so only the user starts it again.
+        let gave_up = result
+            .as_ref()
+            .err()
+            .map(|e| e.to_string())
+            .filter(|e| e.contains("timed out") && integrations::graph(p) != "ready");
+        graphs.insert(p.into(), gave_up);
+        result
     }
     pub fn capture(&self, p: &str, chat: &Value) -> Result<()> {
         memory::capture(&self.store, p, chat)
@@ -324,6 +349,15 @@ impl Core {
                 return attachments::save(p, first.as_str().unwrap_or_default(), string(args, 1)?);
             }
             "integrations" => return integrations::get(&self.store, p),
+            "buildGraph" => {
+                let mut graphs = self.graphs.lock();
+                graphs.insert(p.into(), None);
+                ensure!(
+                    !factory::busy(self, p),
+                    "Wait for the active Factory station."
+                );
+                Self::build_graph(&mut graphs, p)?;
+            }
             "installHook" => {
                 let _guard = self.library.lock();
                 integrations::install(p, agent(first)?)?;

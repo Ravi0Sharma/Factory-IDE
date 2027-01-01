@@ -111,13 +111,51 @@ fn hook(p: &str, a: &str, install: bool) -> Result<&'static str> {
 }
 /// Graphify's own folder. Its content is derived from the code, so the factory does not count it as a change.
 pub const GRAPH: &str = "graphify-out";
+/// Builds or updates the graph from code only, which runs locally and without a model.
+pub fn build_graph(p: &str) -> Result<()> {
+    let folder = Path::new(p).join(GRAPH);
+    ensure!(!folder.is_symlink(), "Expected a local graph folder.");
+    if folder.join("graph.json").is_file() {
+        run(p, "graphify", &["update", "."], 120)?;
+        return Ok(());
+    }
+    ensure!(
+        !std::env::home_dir().is_some_and(|home| home.starts_with(p)),
+        "This folder holds your whole home folder. Open a project folder to map its code."
+    );
+    ensure!(
+        chat::binary("graphify").is_some(),
+        "Install graphify first."
+    );
+    let new = !folder.try_exists()?;
+    if new {
+        // Keeps the graph out of Git from the start, without touching the project's own ignore file.
+        std::fs::create_dir(&folder)?;
+        std::fs::write(folder.join(".gitignore"), "*\n")?;
+    }
+    let result = run(p, "graphify", &["extract", ".", "--code-only"], 300);
+    if new && result.is_err() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    result.map(|_| ())
+}
+/// "ready" needs both the graph file and the tool that reads it.
+pub fn graph(p: &str) -> &'static str {
+    let built = Path::new(p).join(GRAPH).join("graph.json").is_file();
+    match (built, chat::binary("graphify").is_some()) {
+        (true, true) => "ready",
+        (true, false) => "built",
+        (false, true) => "available",
+        _ => "none",
+    }
+}
 pub fn install(p: &str, a: &str) -> Result<()> {
     ensure!(probe(p), "Install or upgrade rtk first.");
     hook(p, a, true)?;
     Ok(())
 }
 pub fn get(store: &Store, p: &str) -> Result<Value> {
-    let mut result = json!({"hooks":{},"rtk":probe(p),"notes":[]});
+    let mut result = json!({"hooks":{},"rtk":probe(p),"graph":graph(p),"notes":[]});
     for a in AGENTS {
         result["hooks"][a] = json!(
             hook(p, a, false)
