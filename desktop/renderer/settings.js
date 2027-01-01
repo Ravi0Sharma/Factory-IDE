@@ -172,6 +172,14 @@ window.createSettings = ({ state, $, h, icon, call, toast, armConfirm, permissio
       ? 'rtk is available. Add a project hook to compact shell output automatically. The CLI may ask you to trust the hook.'
       : 'Install or update rtk with brew install rtk, then reopen this page.') + (info.savings
       ? ` rtk recorded ${info.savings.commands.toLocaleString()} commands, ${info.savings.saved.toLocaleString()} tokens saved (estimated).` : '');
+    $('code-search').textContent = {
+      ready: 'Agents search for names and text, and use the Graphify graph for how code is connected. The graph is kept up to date as the code changes. See it on the Dependencies page.',
+      built: 'Agents search for names and text. This project has a Graphify graph, but graphify is not installed. Install it with uv tool install graphifyy, then reopen this page.',
+      available: 'Agents search for names and text. A graph of how code is connected is built on this computer, without a model, when a project with code is opened.',
+      none: 'Agents search for names and text. To add a graph of how code is connected, install Graphify with uv tool install graphifyy, then reopen this page.',
+    }[info.graph];
+    $('build-graph').hidden = !['ready', 'available'].includes(info.graph);
+    $('build-graph').textContent = info.graph === 'ready' ? 'Update now' : 'Build graph';
     $('rtk-hooks').replaceChildren(...(info.rtk ? Object.entries(info.hooks) : []).map(([id, status]) => {
       const button = h('button', { type: 'button', class: 'ghost small', text: status === 'Available' ? 'Add hook' : status,
         disabled: status !== 'Available', dataset: { hook: id },
@@ -210,6 +218,15 @@ window.createSettings = ({ state, $, h, icon, call, toast, armConfirm, permissio
   }
 
   $('upload-skills').onclick = uploadSkills;
+  $('build-graph').onclick = async () => {
+    const project = state.project;
+    const button = $('build-graph');
+    button.disabled = true;
+    button.textContent = 'Reading the code…';
+    if (await call('buildGraph', project)) toast('The code graph is up to date.');
+    button.disabled = false;
+    if (project === state.project) await loadIntegrations();
+  };
   $('init-beads').onclick = $('import-beans').onclick = initBeads;
   for (const id of ['choose-vault', 'default-vault']) $(id).onclick = async () => {
     await call('chooseVault', state.project, id === 'default-vault');
