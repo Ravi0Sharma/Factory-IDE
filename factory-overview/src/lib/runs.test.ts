@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Config, Run } from '@/api/types'
 import { canvasSize, edgePath, nodePoint, toConfig } from '@/pages/blueprint/layout'
 import { dayKey, summarize } from '@/pages/metrics/summarize'
+import { decisionQueue, evidence, question } from './decisions'
 import { filterRuns, stations } from './stations'
 
 const now = new Date(2027, 0, 15, 12).getTime()
 const run = (r: Partial<Run>): Run => ({
-  id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', risk: null,
+  id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', ask: null, risk: null,
   startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, attempts: 0, costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
 })
 
@@ -17,6 +18,26 @@ describe('filterRuns', () => {
     expect(filterRuns(runs, 'all', 'SEARCH').map((r) => r.id)).toEqual(['b'])
     expect(filterRuns(runs, 'all', 'human decision').map((r) => r.id)).toEqual(['a'])
     expect(filterRuns(runs, 'all', 'codex cli').map((r) => r.id)).toEqual(['b'])
+  })
+})
+
+describe('decisions', () => {
+  const waiting = (id: string) => run({ id, state: 'needs_you', stage: 'human', ask: { kind: 'change', chatId: 'c' } })
+  it('puts postponed decisions last, in the order they were postponed', () => {
+    const runs = [waiting('a'), run({ id: 'moving', state: 'running' }), waiting('b'), waiting('c')]
+    expect(decisionQueue(runs, []).map((r) => r.id)).toEqual(['a', 'b', 'c'])
+    expect(decisionQueue(runs, ['b', 'a', 'gone']).map((r) => r.id)).toEqual(['c', 'b', 'a'])
+  })
+  it('only asks for feedback when a no sends the change back', () => {
+    const ask = (kind: Parameters<typeof question>[1]) => question(run({ stage: 'verify' }), kind)
+    expect([ask('change').feedback, ask('risk').feedback, ask('build').feedback]).toEqual([true, true, false])
+    expect(ask('step')).toMatchObject({ title: 'Run Verify?', no: null })
+    expect([ask('contract').yes, ask('interrupted').yes]).toEqual([null, null])
+  })
+  it('says when no reviewer has looked at the change', () => {
+    const facts = (review?: { ok: boolean; feedback: string }) => Object.fromEntries(evidence({ ...waiting('a'), risk: 'high', changes: ['x'], checks: [{ id: 'unit', status: 'passed', durationMs: 1 }] }, { busy: false, run: { review } } as never))
+    expect(facts()).toEqual({ Risk: 'High', Changed: '1 file', Checks: '1 of 1 passed', Reviewer: 'Not required' })
+    expect(facts({ ok: true, feedback: '' }).Reviewer).toBe('Approved')
   })
 })
 

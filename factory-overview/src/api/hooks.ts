@@ -1,7 +1,8 @@
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { call, host, onChange } from './host'
-import type { Config, Factory, Report, RunList, Skill, Step } from './types'
+import { errorToast } from '@/components/ui'
+import type { Config, Factory, Report, Run, RunAsk, RunList, Skill, Step } from './types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
 onChange(() => void queryClient.invalidateQueries())
@@ -29,6 +30,22 @@ export const useSteps = () => useProjectQuery(['steps'], (p) => call<Step[]>('li
 export const useSkills = (agent: string) => useProjectQuery(['skills', agent], (p) => call<Skill[]>('listSkills', p, agent))
 
 const changed = () => { host().settingsChanged(); return queryClient.invalidateQueries() }
+
+type Answer = { run: Run; ask: RunAsk; yes: boolean; version?: string | null; feedback?: string }
+
+// Yes moves the run on, and resolves when the run stops again. No sends the change back to Build with what should change, or leaves the task in Triage.
+// `version` ties the answer to the change that was shown.
+export function useAnswer() {
+  const project = useProject()
+  return useMutation({
+    mutationFn: ({ run, ask, yes, version, feedback }: Answer) => {
+      if (ask.kind === 'build' || ask.kind === 'contract') return call('decideBuild', project!, ask.chatId, yes)
+      return call('factoryAction', project!, ask.chatId, yes ? run.stage : 'reject', { version, feedback })
+    },
+    onError: (error) => errorToast('Your answer did not go through', error.message),
+    onSettled: changed,
+  })
+}
 
 export function useSaveFactory() {
   const project = useProject()

@@ -4,6 +4,10 @@ export type RunState = 'running' | 'needs_you' | 'paused' | 'queued' | 'ready' |
 export type Risk = 'low' | 'medium' | 'high'
 export type AgentId = 'claude' | 'codex' | 'gemini'
 
+// What a run that needs you asks. `chatId` is the chat that takes the answer.
+export type AskKind = 'change' | 'risk' | 'step' | 'build' | 'contract' | 'interrupted'
+export type RunAsk = { kind: AskKind; chatId: string }
+
 export type RunChat = { id: string; title: string; agent: string; stepId: string | null; running: boolean }
 export type Run = {
   id: string
@@ -16,6 +20,7 @@ export type Run = {
   stage: Station
   state: RunState
   reason: string
+  ask: RunAsk | null
   risk: Risk | null
   startedAt: number | null
   updatedAt: number
@@ -37,6 +42,7 @@ export type Criterion = string | { check?: string; name?: string }
 export type Report = {
   busy: boolean
   run?: {
+    version?: string | null
     contract: { goal: string; scope: string[]; protected: string[]; done_when: Criterion[] }
     attempts: number
     limits: { minutes: number; tokens: number; attempts: number }
