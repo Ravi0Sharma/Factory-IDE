@@ -21,7 +21,7 @@ fn active(core: &Core, project: &str) -> Result<Option<String>> {
 }
 
 // Unreadable task files stay in the list as errors.
-fn tasks(core: &Core, project: &str) -> Result<BTreeMap<String, Result<Value>>> {
+pub fn tasks(core: &Core, project: &str) -> Result<BTreeMap<String, Result<Value>>> {
     let mut found = BTreeMap::new();
     let entries = match fs::read_dir(dir(core, project)?) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(found),
@@ -83,7 +83,7 @@ fn stage(t: &Value, decision: &Value) -> &'static str {
 }
 
 // When the run last finished, if nothing but a pause has happened since.
-fn finished(t: &Value) -> Option<u64> {
+pub fn finished(t: &Value) -> Option<u64> {
     arr(&t["run"]["history"])
         .iter()
         .rev()

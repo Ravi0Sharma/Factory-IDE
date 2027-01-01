@@ -479,6 +479,9 @@ pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
     if truth(&t["plan"]) {
         parts.push(format!("Plan: {}", s(&t["plan"])));
     }
+    if ["plan", "build"].contains(&s(&t["pending"])) && truth(&t["earlier"]) {
+        parts.push(s(&t["earlier"]).into());
+    }
     if truth(&r["feedback"]) {
         parts.push(format!("Previous failure: {}", s(&r["feedback"])));
     }
@@ -553,7 +556,7 @@ fn contract(
     }
     t["id"] = chat["id"].clone();
     t["approval"] = approved["fingerprint"].clone();
-    for k in ["pending", "block", "plan"] {
+    for k in ["pending", "block", "plan", "earlier"] {
         t[k] = Value::Null;
     }
     t["queued"] = json!(c["mode"] == "Autonomous");
@@ -796,6 +799,10 @@ fn stage(
         if station == "review" && column == "working" {
             crate::beads::move_bead(project, id, column, "review")?;
         }
+    }
+    // Once per contract, so that the instructions stay the same between turns.
+    if ["plan", "build"].contains(&station) && t["earlier"].is_null() {
+        t["earlier"] = json!(learning::earlier(core, project, t).unwrap_or_default());
     }
     t["pending"] = json!(station);
     t["block"] = json!("");
