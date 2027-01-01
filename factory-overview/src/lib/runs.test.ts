@@ -7,7 +7,7 @@ import { filterRuns, stations } from './stations'
 const now = new Date(2027, 0, 15, 12).getTime()
 const run = (r: Partial<Run>): Run => ({
   id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', risk: null,
-  startedAt: null, updatedAt: now, readyAt: null, tokens: 0, tokenLimit: null, attempts: 0, costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, attempts: 0, costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
 })
 
 describe('filterRuns', () => {

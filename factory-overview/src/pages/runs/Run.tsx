@@ -42,7 +42,7 @@ function Detail({ run, report }: { run: Run; report?: Report | null }) {
     ['Updated', relativeTime(run.updatedAt, now)],
     ...(run.startedAt ? [['Started', formatDateTime(run.startedAt)] as [string, ReactNode]] : []),
     ...(run.risk ? [['Risk', run.risk[0].toUpperCase() + run.risk.slice(1)] as [string, ReactNode]] : []),
-    ...(run.managed ? [['Tokens', `${num(run.tokens)}${run.tokenLimit ? ` of ${num(run.tokenLimit)}` : ''}`], ['Repairs', String(run.attempts)]] as [string, ReactNode][] : []),
+    ...(run.managed ? [['Working time', `${Math.round(run.activeMs / 60_000)}${run.minuteLimit ? ` of ${run.minuteLimit}` : ''} min`], ['Tokens', `${num(run.tokens)}${run.tokenLimit ? ` of ${num(run.tokenLimit)}` : ''}`], ['Repairs', String(run.attempts)]] as [string, ReactNode][] : []),
     ...(run.costUsd !== null ? [['Cost', usd(run.costUsd)] as [string, ReactNode]] : []),
   ]
   return (

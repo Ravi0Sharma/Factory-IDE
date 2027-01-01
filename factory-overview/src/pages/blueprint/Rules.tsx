@@ -40,7 +40,7 @@ export function Rules({ config, templates, onChange }: { config: Config; templat
       <Checks config={config} set={set} />
       <Section title="Limits for one task">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Minutes"><Num value={config.taskBudget.maxMinutes} onChange={(maxMinutes) => set({ taskBudget: { ...config.taskBudget, maxMinutes } })} /></Field>
+          <Field label="Minutes of work" hint="Waiting for you does not count."><Num value={config.taskBudget.maxMinutes} onChange={(maxMinutes) => set({ taskBudget: { ...config.taskBudget, maxMinutes } })} /></Field>
           <Field label="Tokens"><Num value={config.taskBudget.maxTokens} onChange={(maxTokens) => set({ taskBudget: { ...config.taskBudget, maxTokens } })} /></Field>
           <Field label="Repairs (0 to 3)"><Num value={config.maxRepairAttempts} onChange={(maxRepairAttempts) => set({ maxRepairAttempts })} /></Field>
           <Field label="Seconds per check"><Num value={config.timeoutSeconds} onChange={(timeoutSeconds) => set({ timeoutSeconds })} /></Field>

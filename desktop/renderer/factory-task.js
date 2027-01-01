@@ -42,7 +42,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
     const form = h('form', {}, field('Goal', goal), field('Allowed paths', scope), field('Protected paths', protectedPaths),
       field('Acceptance criteria · one per line', evidence),
       note('Use @checkName for automated evidence. Other criteria need your sign-off. Project limits still apply.'),
-      h('div', { class: 'task-fields' }, field('Minutes', minutes), field('Tokens', tokens), field('Repairs', retries)),
+      h('div', { class: 'task-fields' }, field('Working minutes', minutes), field('Tokens', tokens), field('Repairs', retries)),
       note('Runs use read-only agent sessions and apply scoped text edits. CLI enforcement varies. Approved checks run in a temporary project copy.'),
       submit);
     form.onsubmit = async e => {
@@ -69,7 +69,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
       note('Protected · ' + (run.contract.protected.join(', ') || 'Project rules')),
       note('Criteria · ' + run.contract.done_when.map(c => c.check || c).join(' · ')),
       note('Repairs ' + run.attempts + '/' + run.limits.attempts + ' · Tokens (estimated if unavailable) ' + run.tokens + '/' +
-        run.limits.tokens + ' · Started ' + new Date(run.startedAt).toLocaleString()),
+        run.limits.tokens + ' · Worked ' + Math.round((run.activeMs || 0) / 60000) + '/' + run.limits.minutes + ' min · Started ' + new Date(run.startedAt).toLocaleString()),
       note('Changed · ' + run.changes.join(', ')),
       ...(assessment?.reasons || []).map(note),
       run.graph ? h('details', {}, h('summary', { text: 'Code graph · ' + run.graph.scanned + ' files' + (run.graph.partial ? ' · partial' : '') }),

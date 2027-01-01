@@ -20,6 +20,8 @@ export type Run = {
   startedAt: number | null
   updatedAt: number
   readyAt: number | null
+  activeMs: number // time stations have worked, without waiting
+  minuteLimit: number | null
   tokens: number
   tokenLimit: number | null
   attempts: number
