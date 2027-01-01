@@ -83,7 +83,7 @@ fn issue(row: &Value) -> Result<Value> {
         .collect::<Vec<_>>();
     Ok(
         json!({"id":row["id"],"title":row["title"],"body":body,"type":row["issue_type"],"priority":row["priority"].as_u64().and_then(|i|PRIORITIES.get(i as usize)),
-        "status":status,"tags":tags,"revision":row["revision"],"updatedAt":row["updated_at"],"blockedBy":blocked,"archived":has("agentide-archived"),"column":column}),
+        "status":status,"tags":tags,"revision":row["revision"],"updatedAt":row["updated_at"],"closedAt":row["closed_at"],"blockedBy":blocked,"archived":has("agentide-archived"),"column":column}),
     )
 }
 fn show(p: &str, id: &str) -> Result<Value> {
