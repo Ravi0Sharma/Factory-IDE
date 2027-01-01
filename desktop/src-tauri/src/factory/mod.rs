@@ -82,6 +82,17 @@ fn regex(pattern: &'static str) -> Arc<regex::Regex> {
 fn re(pattern: &'static str, text: &str) -> bool {
     regex(pattern).is_match(text)
 }
+fn clean(text: &str) -> String {
+    let text = regex(r"\x1b\[[\d;]*m").replace_all(text, "");
+    let text =
+        regex(r"(?is)-----BEGIN [^-]+PRIVATE KEY-----.*?(?:-----END [^-]+PRIVATE KEY-----|$)")
+            .replace_all(&text, "[private key]");
+    let text = regex(r"(?i)((?:password|secret|token|api[_-]?key)\s*[=:]\s*|bearer\s+)\S+")
+        .replace_all(&text, "${1}[redacted]");
+    regex(r"\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}")
+        .replace_all(&text, "[redacted]")
+        .into_owned()
+}
 fn optional(path: &Path) -> Result<Option<fs::Metadata>> {
     match path.symlink_metadata() {
         Ok(m) => Ok(Some(m)),

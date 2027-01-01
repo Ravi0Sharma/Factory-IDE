@@ -78,14 +78,6 @@ fn copy(
     }
     Ok(())
 }
-fn clean(text: &str) -> String {
-    let text = regex(r"\x1b\[[\d;]*m").replace_all(text, "");
-    let text = regex(r"(?i)((?:password|secret|token|api[_-]?key)\s*[=:]\s*|bearer\s+)\S+")
-        .replace_all(&text, "${1}[redacted]");
-    regex(r"\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}")
-        .replace_all(&text, "[redacted]")
-        .into_owned()
-}
 fn error_key(text: &str) -> String {
     let key = text
         .lines()
