@@ -39,7 +39,7 @@
       const data = await call('lake', project, action, payload);
       busy = false;
       if (!data || !root.contains(page)) return;
-      const { items, reviews, experiments } = data;
+      const { items, reviews, experiments, hidden } = data;
 
       function review(item) {
         const { name, subject, version, status, text, review: previous } = item;
@@ -133,6 +133,7 @@
 
       page.replaceChildren(row(el('h3', '', 'Context Lake'), button('Refresh', () => update())),
         note('Only current, approved matches can be recalled. Flag conflicting decisions until reviewed.'),
+        ...(hidden ? [note(hidden + ' older unreviewed notes are not shown. Open the memory folder to see them.')] : []),
         ...items.map(review), el('h3', '', 'Skill evaluations'), newExperiment(), ...experiments.map(experiment));
     }
     await update();
