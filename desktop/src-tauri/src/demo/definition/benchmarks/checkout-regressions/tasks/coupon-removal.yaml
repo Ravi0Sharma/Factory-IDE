@@ -1,0 +1,8 @@
+title: Enable the order button after a coupon is removed
+prompt: >-
+  After removing a coupon in checkout, the Place order button stays disabled
+  until the page is reloaded. Fix it.
+successCriteria:
+  - The button is enabled right after the coupon is removed.
+  - An end-to-end test covers adding and removing a coupon.
+tags: [ui-state, storefront]
