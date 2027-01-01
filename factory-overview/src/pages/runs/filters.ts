@@ -1,9 +1,8 @@
 // Runs list state from URL params (spec: Runs). Params: status, source, myRuns, createdOn, search_mode, plus q, sort,
-// dir, worker and creator. Pure functions so they can be tested without React.
+// dir, worker and creator. Pure functions (plus the Rust filter query) so they can be tested without React.
 import { filterRuns, type RunFilters } from '@/api/client'
 import { PRODUCT } from '@/data/factory'
-import { childrenOf } from '@/data/runs'
-import type { AgentId, PersonId, Run, RunSource, RunState } from '@/data/types'
+import type { PersonId, Run, RunSource, RunState } from '@/data/types'
 
 // ---------- Status ----------
 
@@ -113,13 +112,9 @@ export function toRunFilters(p: RunsParams): RunFilters {
   }
 }
 
-// Worker filter: a run matches when one of its workers (sub-runs) or its executor is selected.
-export const runWorkers = (r: Run): AgentId[] => Array.from(new Set([r.executor, ...childrenOf(r).map((c) => c.executor)]))
-
-export function applyRunsParams(p: RunsParams): Run[] {
-  let list = filterRuns(toRunFilters(p))
-  if (p.worker.length) list = list.filter((r) => runWorkers(r).some((w) => p.worker.includes(w)))
-  return list
+// The Rust backend filters and sorts; the worker filter matches a run's executor or one of its sub-runs' executors.
+export function applyRunsParams(p: RunsParams): Promise<Run[]> {
+  return filterRuns({ ...toRunFilters(p), workers: p.worker.length ? p.worker : undefined })
 }
 
 // ---------- Quick filter pills ----------

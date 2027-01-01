@@ -1,9 +1,9 @@
 // Runs list (spec: Runs). 48 px rows sorted by last update, quick filters, search, sort and filter in the header.
 // Every bit of state lives in the URL; more rows load as you scroll.
+import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useFake } from '@/api/client'
 import { Empty, IconButton, LoadingState } from '@/components/ui'
 import { Page } from '@/shell/Page'
 import { RunRow, RunRowSkeleton } from './components'
@@ -18,7 +18,7 @@ export default function RunsList() {
   const set = useSetParams()
   const p = useMemo(() => parseRunsParams(sp), [sp])
   const key = sp.toString()
-  const { data, isLoading, error } = useFake(['runs-list', key], () => applyRunsParams(p))
+  const { data, isLoading, error } = useQuery({ queryKey: ['runs-list', key], queryFn: () => applyRunsParams(p) })
   const [shown, setShown] = useState(PAGE)
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => setShown(PAGE), [key])

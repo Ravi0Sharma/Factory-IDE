@@ -2,6 +2,7 @@
 // Add page-specific hooks in your own files (e.g. src/api/metrics.ts) using `fake()` and `useFake()`.
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { blueprintRuns, childrenOf, getRun, topLevelRuns } from '@/data/runs'
+import { query, useOverview } from './overview'
 import type { PersonId, Run, RunSource, RunState } from '@/data/types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false } } })
@@ -17,14 +18,12 @@ export function useFake<T>(key: unknown[], produce: () => T) {
 
 // ---------- Runs ----------
 
-export const hiddenByDefault: RunSource[] = ['RUN_SCORER', 'BENCHMARK_TRIAL', 'SELF_IMPROVEMENT']
-
 export type RunFilters = {
   states?: (RunState | 'ARCHIVED')[]
   sources?: RunSource[] // when set, only these
-  hiddenSources?: RunSource[] // default: hiddenByDefault
+  hiddenSources?: RunSource[] // default: scorer, benchmark and self-improvement runs
   creators?: (PersonId | 'foreman')[]
-  workers?: string[]
+  workers?: string[] // the run's executor or one of its sub-runs' executors
   search?: string
   createdOn?: string // YYYY-MM-DD in the user's time zone
   background?: boolean // only background sources
@@ -33,40 +32,26 @@ export type RunFilters = {
   dir?: 'asc' | 'desc'
 }
 
-export function filterRuns(f: RunFilters = {}): Run[] {
-  const hidden = f.background ? [] : f.hiddenSources ?? hiddenByDefault
-  let list = topLevelRuns.filter((r) => {
-    if (f.background) { if (!hiddenByDefault.includes(r.source)) return false }
-    else if (hidden.includes(r.source)) return false
-    if (f.sources?.length && !f.sources.includes(r.source)) return false
-    const archivedOnly = f.states?.includes('ARCHIVED')
-    if (archivedOnly ? !r.preferences.archived : r.preferences.archived && !f.includeArchived) return false
-    const states = f.states?.filter((s) => s !== 'ARCHIVED') ?? []
-    if (states.length && !states.includes(r.state)) return false
-    if (f.creators?.length && !f.creators.includes(r.creator)) return false
-    if (f.workers?.length && !f.workers.includes(r.executor)) return false
-    if (f.search && !r.title.toLowerCase().includes(f.search.toLowerCase())) return false
-    if (f.createdOn) {
-      const d = new Date(r.created_at)
-      const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-      if (local !== f.createdOn) return false
-    }
-    return true
-  })
-  const sort = f.sort ?? 'updated'
-  const key = (r: Run) => (sort === 'created' ? r.created_at : sort === 'title' ? r.title.toLowerCase() : sort === 'worker' ? r.executor : r.updated_at)
-  list = [...list].sort((a, b) => key(a).localeCompare(key(b)))
-  if ((f.dir ?? (sort === 'title' || sort === 'worker' ? 'asc' : 'desc')) === 'desc') list.reverse()
-  return list
+// Filtered and sorted by the Rust backend (overview/query/runs.rs). `createdOn` is a day in the user's time zone,
+// so it is sent as that day's time window.
+export function filterRuns(f: RunFilters = {}): Promise<Run[]> {
+  const { createdOn, ...rest } = f
+  let window = {}
+  if (createdOn) {
+    const [y, m, d] = createdOn.split('-').map(Number)
+    window = { createdFrom: new Date(y, m - 1, d).getTime(), createdTo: new Date(y, m - 1, d + 1).getTime() }
+  }
+  return query<Run[]>('runs.filter', { ...rest, ...window })
 }
 
-export const useRuns = (f: RunFilters = {}) => useFake(['runs', f], () => filterRuns(f))
+export const useRuns = (f: RunFilters = {}) => useQuery({ queryKey: ['runs', f], queryFn: () => filterRuns(f) })
 export const useRun = (id: string | undefined) =>
   useQuery({ queryKey: ['run', id], enabled: !!id, queryFn: () => fake(() => { const r = getRun(id!); if (!r) throw new Error(`Run ${id} not found`); return r }) })
 export const useRunChildren = (run: Run | undefined) => useQuery({ queryKey: ['run-children', run?.run_id], enabled: !!run, queryFn: () => fake(() => childrenOf(run!)) })
 export const useBlueprintRuns = () => useFake(['blueprint-runs'], () => blueprintRuns)
 
-// Pinned (3) and recents (about 40) for the sidebar.
-export const pinnedRuns = () => topLevelRuns.filter((r) => r.preferences.pinned)
-export const recentRuns = () => topLevelRuns.filter((r) => !r.preferences.pinned && !r.preferences.archived && !hiddenByDefault.includes(r.source)).slice(0, 40)
+// Pinned (3) and recents (about 40, narrowed by the Recents filter menu) for the sidebar.
+export type RecentsFilter = { unreadOnly: boolean; order: 'updated' | 'created'; status: string[]; pr: string[]; source: string[] }
+export const usePinnedRuns = () => useOverview<Run[]>('runs.pinned')
+export const useRecentRuns = (f: RecentsFilter) => useOverview<Run[]>('runs.recent', f)
 export const findRunByTitle = (title: string) => topLevelRuns.find((r) => r.title === title)
