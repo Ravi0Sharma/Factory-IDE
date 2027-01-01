@@ -12,6 +12,7 @@ const Home = lazy(() => import('@/pages/home/Home'))
 const Runs = lazy(() => import('@/pages/runs/Runs'))
 const Run = lazy(() => import('@/pages/runs/Run'))
 const Blueprint = lazy(() => import('@/pages/blueprint/Blueprint'))
+const Dependencies = lazy(() => import('@/pages/dependencies/Dependencies'))
 const Metrics = lazy(() => import('@/pages/metrics/Metrics'))
 
 const Router = IN_DESKTOP ? HashRouter : BrowserRouter
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="runs" element={<Runs />} />
             <Route path="runs/:runId" element={<Run />} />
             <Route path="factory" element={<Blueprint />} />
+            <Route path="dependencies" element={<Dependencies />} />
             <Route path="metrics" element={<Metrics />} />
             <Route path="*" element={<Navigate to="/home" replace />} />
           </Route>

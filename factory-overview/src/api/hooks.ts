@@ -2,7 +2,7 @@ import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { call, host, onChange } from './host'
 import { errorToast } from '@/components/ui'
-import type { Config, Factory, Reply, Report, Run, RunAsk, RunList, Skill, Step } from './types'
+import type { CodeGraph, Config, Factory, Reply, Report, Run, RunAsk, RunList, Skill, Step } from './types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
 onChange(() => void queryClient.invalidateQueries())
@@ -29,6 +29,11 @@ export const useReport = (chatId: string | null | undefined) =>
 export const useFactory = () => useProjectQuery(['factory'], (p) => call<Factory>('getFactory', p))
 export const useSteps = () => useProjectQuery(['steps'], (p) => call<Step[]>('listSteps', p))
 export const useSkills = (agent: string) => useProjectQuery(['skills', agent], (p) => call<Skill[]>('listSkills', p, agent))
+
+// Asks for the changed code to be read each time, so edits from any editor show up. Nothing is read while the page is hidden.
+export const useCodeGraph = () => useProjectQuery(['code'], (p) => call<CodeGraph>('codeGraph', p, window.innerWidth > 0), {
+  refetchInterval: (data) => (data && data.state !== 'available' ? 15_000 : false),
+})
 
 const changed = () => { host().settingsChanged(); return queryClient.invalidateQueries() }
 
