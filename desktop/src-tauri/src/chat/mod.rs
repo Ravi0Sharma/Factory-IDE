@@ -6,11 +6,11 @@ mod parser;
 mod process;
 
 pub use agents::{binary, command, list_agents, valid_effort, valid_model};
-pub use board::TRIAGE_NOTE;
+pub use board::{TRIAGE_NOTE, start_build, with_task};
 pub use context::lean;
 pub use inbox::NOTE as REPLY_NOTE;
 
-use crate::{Core, factory, store};
+use crate::{Core, assistant, factory, store};
 use anyhow::{Result, bail};
 use parking_lot::{Condvar, Mutex};
 use serde_json::{Value, json};
@@ -81,7 +81,7 @@ impl Drop for Decision<'_> {
     }
 }
 
-struct Reservation {
+pub struct Reservation {
     core: Arc<Core>,
     id: String,
     stop: Arc<AtomicBool>,
@@ -93,6 +93,8 @@ impl Drop for Reservation {
         self.core.chat.idle.notify_all();
     }
 }
+
+const BUSY: &str = "The agent is already working in this chat. Wait or stop it first.";
 
 fn string(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
@@ -106,7 +108,7 @@ fn message(role: &str, text: &str) -> Value {
 }
 
 fn permission(core: &Arc<Core>, project: &str) -> Result<String> {
-    if factory::current(core, project) {
+    if assistant::is(core, project) || factory::current(core, project) {
         return Ok("plan".into());
     }
     Ok(core.store.get_settings()?["permissionMode"]
@@ -154,12 +156,30 @@ fn handoff(core: &Arc<Core>, project: &str, id: &str, summary: Option<&Value>) -
     Ok(json!({"ok":true}))
 }
 
+/// Takes the chat's only turn until the reservation is dropped.
+pub fn reserve(core: &Arc<Core>, id: &str) -> Result<Reservation, &'static str> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut runs = core.chat.runs.lock();
+    if core.chat.shutting_down.load(Ordering::Relaxed) {
+        return Err("The run was cancelled.");
+    }
+    if runs.contains_key(id) {
+        return Err(BUSY);
+    }
+    runs.insert(id.into(), stop.clone());
+    Ok(Reservation {
+        core: core.clone(),
+        id: id.into(),
+        stop,
+    })
+}
+
 type Start = (Value, Option<mpsc::Receiver<Value>>);
 
 fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) -> Result<Start> {
     let error = |text: &str| Ok((json!({"error":text}), None));
     if core.chat.is_running(id) {
-        return error("The agent is already working in this chat. Wait or stop it first.");
+        return error(BUSY);
     }
     let body = text.trim();
     if body.is_empty() {
@@ -168,21 +188,9 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     if body.encode_utf16().count() > 200_000 {
         return error("The message is too long.");
     }
-    let stop = Arc::new(AtomicBool::new(false));
-    {
-        let mut runs = core.chat.runs.lock();
-        if core.chat.shutting_down.load(Ordering::Relaxed) {
-            return error("The run was cancelled.");
-        }
-        if runs.contains_key(id) {
-            return error("The agent is already working in this chat. Wait or stop it first.");
-        }
-        runs.insert(id.into(), stop.clone());
-    }
-    let reservation = Reservation {
-        core: core.clone(),
-        id: id.into(),
-        stop,
+    let reservation = match reserve(core, id) {
+        Ok(reservation) => reservation,
+        Err(reason) => return error(reason),
     };
     let Some(mut chat) = core.store.get_chat(project, id)? else {
         return error("Chat not found.");
@@ -195,6 +203,9 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     else {
         return error(&format!("{} is not installed.", agents::label(&agent)));
     };
+    if assistant::is(core, project) {
+        assistant::refresh(core)?;
+    }
     let lean = context::lean(&chat);
     let instructions = core.system_prompt(project, &chat, lean)?;
     let memory = if lean {
@@ -268,6 +279,9 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     );
     let mut command = agents::with_path(binary);
     command.args(argv).current_dir(project);
+    if assistant::is(core, project) {
+        command.args(assistant::arguments(core, &agent)?);
+    }
     let project = project.to_owned();
     let (done, receiver) = mpsc::channel();
     {

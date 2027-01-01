@@ -1,3 +1,4 @@
+mod assistant;
 mod attachments;
 mod beads;
 pub mod chat;
@@ -90,6 +91,9 @@ impl Core {
         self.desktop.confirm(message, detail)
     }
     pub fn recall(&self, p: &str, chat: &Value, text: &str) -> String {
+        if assistant::is(self, p) {
+            return String::new(); // notes belong to a project
+        }
         memory::recall(&self.store, p, chat, text).unwrap_or_else(|e| memory::unavailable(&e))
     }
     /// Brings the code graph up to date. A project that has no graph and was never opened in the window is left alone.
@@ -145,6 +149,9 @@ impl Core {
         memory::learn(&self.store, p, run)
     }
     pub fn system_prompt(self: &Arc<Self>, p: &str, chat: &Value, lean: bool) -> Result<String> {
+        if assistant::is(self, p) {
+            return Ok(assistant::prompt());
+        }
         let ready = beads::status(p)?["initialized"] == true;
         let instructions = factory::prompt(self, p, chat)?;
         let managed = !instructions.is_empty();
@@ -215,15 +222,20 @@ impl Core {
             "listProjects" => return Ok(json!(self.store.list_projects()?)),
             "getSettings" => return self.store.get_settings(),
             "saveSettings" => return self.store.save_settings(arg(args, 0)),
+            "assistant" => return assistant::open(self),
             "listAgents" => return Ok(chat::list_agents()),
             "stopChat" => return chat::dispatch(self, "", method, args),
             _ => {}
         }
         let p = string(args, 0)?;
-        ensure!(
-            self.store.has_project(p),
-            "This project is not in the list. Open the folder again."
-        );
+        if assistant::is(self, p) {
+            ensure!(assistant::METHODS.contains(&method), "Request denied.");
+        } else {
+            ensure!(
+                self.store.has_project(p),
+                "This project is not in the list. Open the folder again."
+            );
+        }
         let args = &args[1..];
         let first = arg(args, 0);
         let id = || string(args, 0);
@@ -234,7 +246,9 @@ impl Core {
         match method {
             "removeProject" => self.store.remove_project(p)?,
             "listChats" => {
-                self.store.update_project(p, Value::Null)?;
+                if !assistant::is(self, p) {
+                    self.store.update_project(p, Value::Null)?;
+                }
                 return Ok(Value::Array(
                     self.store.list_chats(p)?.into_iter().map(running).collect(),
                 ));
@@ -282,6 +296,7 @@ impl Core {
                 }
                 return chat::dispatch(self, p, method, args);
             }
+            "decideTask" if assistant::is(self, p) => return assistant::decide(self, p, args),
             "listReplies" | "readReply" => return chat::dispatch(self, p, method, args),
             "listSteps" => return Ok(json!(self.store.list_steps(p)?)),
             "saveStep" => return self.store.save_step(p, first),

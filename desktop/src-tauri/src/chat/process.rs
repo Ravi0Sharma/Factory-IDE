@@ -3,6 +3,7 @@ use super::{
     parser::{self, Action},
     string, values,
 };
+use crate::assistant;
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -370,8 +371,11 @@ pub fn run(
     }
     if !stopped && !stream.failed && code == Some(0) {
         let core = &reservation.core;
-        inbox::complete(&mut stream.chat);
         let result = (|| {
+            if assistant::is(core, project) {
+                assistant::complete(core, &mut stream.chat)?;
+            }
+            inbox::complete(&mut stream.chat);
             if let Some(prepared) = prepared {
                 board::complete(core, project, &mut stream.chat, prepared)?;
             }

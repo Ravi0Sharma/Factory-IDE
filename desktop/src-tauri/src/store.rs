@@ -337,7 +337,7 @@ impl Store {
     fn chat_dir(&self, p: &str) -> PathBuf {
         self.dir.join("chats").join(key(p))
     }
-    fn chat_file(&self, p: &str, id: &str) -> Result<PathBuf> {
+    pub fn chat_file(&self, p: &str, id: &str) -> Result<PathBuf> {
         ensure!(valid_id(id), "Invalid chat id.");
         Ok(self.chat_dir(p).join(format!("{id}.json")))
     }
