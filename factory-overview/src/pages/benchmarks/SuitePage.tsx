@@ -3,10 +3,11 @@ import { Ellipsis, FolderGit2, Play, Plus, Trash2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useFake } from '@/api/client'
+import { useOverview } from '@/api/overview'
 import { Menu, MenuItem } from '@/components/menu'
 import { Button, Empty, IconButton, LoadingState, Pill, Skeleton, Tip } from '@/components/ui'
-import { runStatus, workerTypeLabel } from '@/data/b-benchmarks'
-import { configById, suiteById, type BenchTask, type Suite } from '@/data/benchmarks'
+import { workerTypeLabel } from '@/data/b-benchmarks'
+import { configById, suiteById, type BenchTask, type RunStatus, type Suite } from '@/data/benchmarks'
 import { agent } from '@/data/factory'
 import { duration, formatDateTime, usd } from '@/lib/format'
 import { useQueryParam } from '@/lib/url'
@@ -29,6 +30,7 @@ function ConfigsCell({ ids }: { ids: string[] }) {
 
 function RunsTab({ suite }: { suite: Suite }) {
   const navigate = useNavigate()
+  const { data: statuses } = useOverview<Record<string, RunStatus>>('benchmarks.statuses', { suiteId: suite.id })
   if (!suite.runs.length) return <Empty title="No runs yet" text="Start a run to compare setups on these tasks." />
   return (
     <table className="w-full text-sm">
@@ -37,13 +39,13 @@ function RunsTab({ suite }: { suite: Suite }) {
       </thead>
       <tbody>
         {[...suite.runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map((r) => {
-          const status = runStatus(r)
+          const status = statuses?.[r.id]
           const tasks = new Set(r.trials.map((t) => t.taskId)).size
           const open = () => navigate(paths.suiteRun(suite.id, r.id))
           return (
             <tr key={r.id} tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()} className="cursor-pointer border-b border-line outline-none hover:bg-surface focus-visible:bg-surface">
               <td className="max-w-80 py-3 pr-3"><Link to={paths.suiteRun(suite.id, r.id)} tabIndex={-1} className="block truncate font-medium">{r.title}</Link></td>
-              <td className="py-3 pr-3"><Pill tone={status.complete ? 'green' : 'yellow'}>{status.label}</Pill></td>
+              <td className="py-3 pr-3">{status && <Pill tone={status.complete ? 'green' : 'yellow'}>{status.label}</Pill>}</td>
               <td className="py-3 pr-3 text-fg-2">{formatDateTime(r.startedAt)}</td>
               <td className="py-3 pr-3 tabular-nums">{tasks}</td>
               <td className="py-3 pr-3"><ConfigsCell ids={r.configIds} /></td>
