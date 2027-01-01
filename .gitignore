@@ -12,3 +12,6 @@ work/
 
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# demo factory definition files ship as data
+!desktop/src-tauri/src/demo/definition/**
