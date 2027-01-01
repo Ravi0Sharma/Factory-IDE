@@ -16,9 +16,9 @@ export function StateBadge({ state }: { state: RunState }) {
   )
 }
 
-export function OpenChat({ run, primary }: { run: Run; primary?: boolean }) {
+export function OpenChat({ run }: { run: Run }) {
   if (!run.chatId) return null
-  return <Button variant={primary ? 'primary' : 'secondary'} icon={<MessageSquare className="size-3.5" />} onPress={() => host().openChat(run.chatId!)}>Open chat</Button>
+  return <Button icon={<MessageSquare className="size-3.5" />} onPress={() => host().openChat(run.chatId!)}>Open chat</Button>
 }
 
 // One run as a row: title and why it is where it is, then stage, state, agent, cost and time.

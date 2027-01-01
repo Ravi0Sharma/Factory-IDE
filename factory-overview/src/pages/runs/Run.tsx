@@ -1,10 +1,11 @@
-// One run: where it is in the pipeline, why, and the evidence behind it. Decisions are made in its chat.
+// One run: where it is in the pipeline, why, and the evidence behind it. A run that needs you is answered here or on Home.
 import { Check, CircleHelp, MessageSquare } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { host } from '@/api/host'
 import { useReport, useRuns } from '@/api/hooks'
 import type { Report, Run, Station } from '@/api/types'
+import { Decision } from '@/components/decision'
 import { OpenChat, RowsSkeleton, StateBadge } from '@/components/run'
 import { Button, Card, Empty, LoadingState } from '@/components/ui'
 import { cn } from '@/lib/cn'
@@ -22,17 +23,17 @@ export default function RunPage() {
     <Page title={run?.title ?? 'Run'} parent={{ label: 'Runs', to: '/runs' }} actions={run && (
       <>
         <Button variant="ghost" icon={<CircleHelp className="size-4" />} onPress={() => host().askAbout(`About the run "${run.title}"${run.beadId ? ` (${run.beadId})` : ''}: `)}>Ask about this</Button>
-        <OpenChat run={run} primary={run.state === 'needs_you'} />
+        <OpenChat run={run} />
       </>
     )}>
       <LoadingState loading={isLoading} error={error} skeleton={<RowsSkeleton />}>
-        {run ? <Detail run={run} report={report.data} /> : <div className="p-6"><Empty title="This run is gone" text="Its chats or task may have been deleted." /></div>}
+        {run ? <Detail run={run} report={report.data} busy={!!data?.busy} /> : <div className="p-6"><Empty title="This run is gone" text="Its chats or task may have been deleted." /></div>}
       </LoadingState>
     </Page>
   )
 }
 
-function Detail({ run, report }: { run: Run; report?: Report | null }) {
+function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy: boolean }) {
   const now = useNow()
   const contract = report?.run?.contract
   const results = report?.run?.results ?? []
@@ -51,6 +52,7 @@ function Detail({ run, report }: { run: Run; report?: Report | null }) {
         <StageTrack run={run} />
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><StateBadge state={run.state} /><span className="text-fg-2">{run.reason || (run.managed ? '' : 'This task runs as chats. Approve a task contract in the chat to run it through the factory.')}</span></p>
       </section>
+      {run.state === 'needs_you' && <Decision run={run} busy={busy} />}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-line py-4 sm:grid-cols-4">
         {facts.map(([k, v]) => <div key={k}><dt className="text-xs text-fg-3">{k}</dt><dd className="truncate font-medium tabular-nums">{v}</dd></div>)}
       </dl>
