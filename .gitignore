@@ -6,6 +6,7 @@ desktop/dist/
 *.md
 !README.md
 !README.sv.md
+!TESTING.md
 !docs/synthetic-data.md
 !docs/synthetic-data-full.md
 !desktop/src-tauri/starters/*.md
