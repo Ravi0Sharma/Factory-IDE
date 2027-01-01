@@ -3,14 +3,14 @@ import {
   Archive, BarChart3, Bot, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleGauge, FileCode2, FlaskConical, Inbox, KeyRound, ListFilter, Network,
   PanelLeftClose, Pin, PinOff, Plus, Search, Server, Settings2, Sparkles, SquarePen, User, Palette, Plug, Shield, Cpu, CreditCard, Workflow, Zap, Wrench, Lock, Target, ListChecks,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from 'react-aria-components'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { Menu, MenuItem, MenuSection, MenuSeparator, Submenu } from '@/components/menu'
 import { IconButton, RunningPixels, Tip, viewOnlyToast } from '@/components/ui'
-import { pinnedRuns, recentRuns } from '@/api/client'
+import { usePinnedRuns, useRecentRuns, type RecentsFilter } from '@/api/client'
 import { factory } from '@/data/factory'
-import type { Run, RunState } from '@/data/types'
+import type { Run } from '@/data/types'
 import { cn } from '@/lib/cn'
 import { useShell } from './context'
 import { FactoryMark } from './FactoryRail'
@@ -107,7 +107,8 @@ function Switcher({ mode }: { mode: SidebarMode }) {
 
 // ---------- Run lists (Pinned, Recents) ----------
 
-const statusFilters: [string, RunState][] = [['Needs attention', 'BLOCKED'], ['Running', 'INPROGRESS'], ['Complete', 'SUCCEEDED'], ['Failed', 'FAILED'], ['Blocked', 'BLOCKED'], ['Cancelled', 'CANCELLED']]
+// The Rust backend maps these labels to run states (overview/query/runs.rs).
+const statusFilters = ['Needs attention', 'Running', 'Complete', 'Failed', 'Blocked', 'Cancelled']
 const prFilters = ['PR draft', 'PR open', 'PR merged', 'PR closed', 'No PR']
 
 function RunLink({ run, inFactory }: { run: Run; inFactory: boolean }) {
@@ -168,7 +169,7 @@ function RecentsFilter({ value, onChange }: { value: RecentsState; onChange: (v:
       <MenuSeparator />
       <MenuSection title="Filters">
         <Submenu label="Status" icon={<CircleGauge />}>
-          {statusFilters.map(([label]) => <MenuItem key={label} onAction={() => onChange({ ...value, status: toggle(value.status, label) })} icon={value.status.includes(label) ? <Check /> : <span />}>{label}</MenuItem>)}
+          {statusFilters.map((label) => <MenuItem key={label} onAction={() => onChange({ ...value, status: toggle(value.status, label) })} icon={value.status.includes(label) ? <Check /> : <span />}>{label}</MenuItem>)}
         </Submenu>
         <Submenu label="PR" icon={<Workflow />}>
           {prFilters.map((label) => <MenuItem key={label} onAction={() => onChange({ ...value, pr: toggle(value.pr, label) })} icon={value.pr.includes(label) ? <Check /> : <span />}>{label}</MenuItem>)}
@@ -183,30 +184,7 @@ function RecentsFilter({ value, onChange }: { value: RecentsState; onChange: (v:
   )
 }
 
-type RecentsState = { unreadOnly: boolean; order: 'updated' | 'created'; status: string[]; pr: string[]; source: string[] }
-
-function applyRecents(runs: Run[], f: RecentsState) {
-  let list = runs.filter((r) => {
-    if (f.unreadOnly && !r.preferences.unread) return false
-    if (f.status.length) {
-      const states = statusFilters.filter(([l]) => f.status.includes(l)).map(([, s]) => s)
-      const attention = f.status.includes('Needs attention') && !!r.needs_human
-      if (!attention && !states.includes(r.state)) return false
-    }
-    if (f.pr.length) {
-      const pr = r.artifacts.prs[0]
-      const label = pr ? `PR ${pr.status}` : 'No PR'
-      if (!f.pr.includes(label)) return false
-    }
-    if (f.source.length) {
-      const s = { SLACK: 'Slack', LINEAR: 'Linear', GITHUB_WEBHOOK: 'GitHub', WEB_APP: 'Web' }[r.source as string]
-      if (!s || !f.source.includes(s)) return false
-    }
-    return true
-  })
-  if (f.order === 'created') list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at))
-  return list
-}
+type RecentsState = RecentsFilter
 
 export function Sidebar() {
   const { pathname, search } = useLocation()
@@ -214,8 +192,8 @@ export function Sidebar() {
   const { sidebarCollapsed, setSidebarCollapsed } = useShell()
   const { width, handleProps } = useResizable({ initial: 240, min: 240, max: 420, side: 'left', storageKey: 'fl-sidebar' })
   const [recents, setRecents] = useState<RecentsState>({ unreadOnly: false, order: 'updated', status: [], pr: [], source: [] })
-  const pinned = useMemo(pinnedRuns, [])
-  const recentList = useMemo(() => applyRecents(recentRuns(), recents), [recents])
+  const pinned = usePinnedRuns().data ?? []
+  const recentList = useRecentRuns(recents).data ?? []
   if (sidebarCollapsed) return null
   const inFactory = mode === 'factory'
   return (
