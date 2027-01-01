@@ -3,13 +3,14 @@
 import { ChevronDown, ChevronRight, CircleCheck, CircleDot, ExternalLink, Hand, Search, SquarePen, Square, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { useFake, useRun } from '@/api/client'
+import { useRun } from '@/api/client'
+import { useOverview } from '@/api/overview'
 import { Menu, MenuItem } from '@/components/menu'
 import { StateGlyph } from '@/components/run'
 import { Button, IconButton, LoadingState, Skeleton, errorToast } from '@/components/ui'
 import { factory } from '@/data/factory'
 import { me } from '@/data/people'
-import { inboxCountLabel, inboxEntries, type InboxEntry, type InboxFilter } from '@/data/inbox'
+import type { InboxEntry, InboxFilter } from '@/data/inbox'
 import { useNow } from '@/lib/clock'
 import { cn } from '@/lib/cn'
 import { relativeTime } from '@/lib/format'
@@ -17,7 +18,7 @@ import { useQueryParam } from '@/lib/url'
 import { Page } from '@/shell/Page'
 import { paths } from '@/shell/paths'
 import { RunView } from '../runs/RunView'
-import { greeting, groupEntries, searchEntries } from './inboxLogic'
+import { greeting, groupEntries } from './inboxLogic'
 
 const filters: { key: InboxFilter; label: string; icon: typeof Hand }[] = [
   { key: 'waiting', label: 'Waiting on you', icon: Hand },
@@ -82,8 +83,9 @@ export default function Inbox() {
   const [filter, setFilter] = useQueryParam('filter', 'waiting')
   const [q, setQ] = useQueryParam('q', '')
   const f = (filters.find((x) => x.key === filter)?.key ?? 'waiting') as InboxFilter
-  const { data, isLoading, error } = useFake(['inbox', f], () => inboxEntries(f))
-  const list = useMemo(() => searchEntries(data ?? [], q), [data, q])
+  const { data, isLoading, error } = useOverview<InboxEntry[]>('inbox.entries', { filter: f, search: q })
+  const counts = useOverview<Record<InboxFilter, string>>('inbox.counts').data
+  const list = useMemo(() => data ?? [], [data])
   const groups = useMemo(() => groupEntries(list, now), [list, now])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -133,7 +135,7 @@ export default function Inbox() {
               return (
                 <button key={x.key} role="tab" aria-selected={on} onClick={() => setFilter(x.key)}
                   className={cn('inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-medium', on ? 'bg-surface-3 text-fg' : 'border border-line text-fg-2 hover:bg-surface-2')}>
-                  <Icon className="size-3.5" />{x.label}<span className="text-fg-muted">{inboxCountLabel(x.key)}</span>
+                  <Icon className="size-3.5" />{x.label}<span className="text-fg-muted">{counts?.[x.key]}</span>
                 </button>
               )
             })}

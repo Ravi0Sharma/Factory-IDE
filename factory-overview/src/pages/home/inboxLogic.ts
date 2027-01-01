@@ -1,4 +1,4 @@
-// Inbox helpers: greeting by time of day, search and grouping into Today / This week / Earlier.
+// Inbox helpers: greeting by time of day and grouping into Today / This week / Earlier (both in local time).
 import type { InboxEntry } from '@/data/inbox'
 
 export function greeting(now: number) {
@@ -29,9 +29,4 @@ export function groupEntries(entries: InboxEntry[], now: number): InboxGroup[] {
     groups[t >= today ? 0 : t >= week ? 1 : 2].entries.push(e)
   }
   return groups.filter((g) => g.entries.length > 0)
-}
-
-export const searchEntries = (entries: InboxEntry[], q: string) => {
-  const s = q.trim().toLowerCase()
-  return s ? entries.filter((e) => e.run.title.toLowerCase().includes(s) || e.reason.toLowerCase().includes(s)) : entries
 }
