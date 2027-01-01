@@ -68,13 +68,14 @@ fn push(v: &mut Value, item: Value) {
 fn now() -> u64 {
     chrono::Utc::now().timestamp_millis().max(0) as u64
 }
-fn regex(pattern: &'static str) -> regex::Regex {
-    static CACHE: std::sync::LazyLock<Mutex<HashMap<&'static str, regex::Regex>>> =
+// Shared, since a cloned Regex starts with an empty matching cache.
+fn regex(pattern: &'static str) -> Arc<regex::Regex> {
+    static CACHE: std::sync::LazyLock<Mutex<HashMap<&'static str, Arc<regex::Regex>>>> =
         std::sync::LazyLock::new(Default::default);
     CACHE
         .lock()
         .entry(pattern)
-        .or_insert_with(|| regex::Regex::new(pattern).expect("constant regex"))
+        .or_insert_with(|| Arc::new(regex::Regex::new(pattern).expect("constant regex")))
         .clone()
 }
 fn re(pattern: &'static str, text: &str) -> bool {
