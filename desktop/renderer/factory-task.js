@@ -8,6 +8,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
   const field = (label, input) => h('label', {}, label, input);
   const area = (value, rows = 2) => h('textarea', { class: 'text-input', required: true, rows, text: value });
   const lines = input => input.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+  const roleName = id => ({ security: 'Security', tests: 'Tests' })[id] || 'Reviewer';
   let generation = 0;
   function show(title, ...nodes) {
     dialog.replaceChildren(h('header', {}, h('strong', { text: title }), button('Close', () => dialog.close())), ...nodes);
@@ -32,6 +33,21 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
     const protectedPaths = area(current?.protected.join('\n') || '', 1);
     protectedPaths.required = false;
     const evidence = area(current?.done_when.map(c => c.check ? '@' + c.check : c).join('\n') || '@unit');
+    const roles = [['security', 'Security'], ['tests', 'Tests']].map(([role, name]) => {
+      const box = h('input', { type: 'checkbox' });
+      box.checked = !!current?.roles?.includes(role);
+      return { role, name, box };
+    });
+    const hint = note('');
+    const suggest = async () => {
+      const found = await call('suggestRoles', p, lines(scope));
+      const open = (found || []).filter(s => !roles.find(r => r.role === s.id)?.box.checked);
+      hint.textContent = open.length
+        ? open.map(s => 'Suggested: ' + roles.find(r => r.role === s.id)?.name + '. ' + s.why).join(' ')
+        : 'The reviewer comes in by the project rules. More roles can be suggested once Build is done.';
+    };
+    scope.onchange = suggest;
+    for (const { box } of roles) box.onchange = suggest;
     const budget = current?.budget || {};
     const number = (value, min) => h('input', { class: 'text-input', type: 'number', min, value, required: true });
     const minutes = number(budget.max_minutes ?? info.defaults.maxMinutes, 1);
@@ -42,6 +58,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
     const form = h('form', {}, field('Goal', goal), field('Allowed paths', scope), field('Protected paths', protectedPaths),
       field('Acceptance criteria · one per line', evidence),
       note('Use @checkName for automated evidence. Other criteria need your sign-off. Project limits still apply.'),
+      h('fieldset', { class: 'task-roles' }, h('legend', { text: 'Also look at the change' }), ...roles.map(r => h('label', {}, r.box, r.name))), hint,
       h('div', { class: 'task-fields' }, field('Working minutes', minutes), field('Tokens', tokens), field('Repairs', retries)),
       note('Runs use read-only agent sessions and apply scoped text edits. CLI enforcement varies. Approved checks run in a temporary project copy.'),
       submit);
@@ -57,9 +74,11 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
       }
       await action(p, id, 'contract', { goal: goal.value, scope: lines(scope), protected: lines(protectedPaths),
         done_when: evidence.value.split('\n').map(s => s.trim()).filter(Boolean).map(s => s.startsWith('@') ? { check: s.slice(1) } : s),
+        roles: roles.filter(r => r.box.checked).map(r => r.role),
         budget: { max_minutes: minutes.valueAsNumber, max_tokens: tokens.valueAsNumber, max_retries: retries.valueAsNumber } });
     };
     show('Run contract', form);
+    suggest();
   }
 
   function report(info, p, id) {
@@ -73,9 +92,10 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
       note('Changed · ' + run.changes.join(', ')),
       ...(assessment?.reasons || []).map(note),
       run.graph ? h('details', {}, h('summary', { text: 'Code graph · ' + run.graph.scanned + ' files' + (run.graph.partial ? ' · partial' : '') }),
-        note('Direct JS/TS imports only. Required checks are unchanged.'),
+        note('Direct imports only. Required checks are unchanged.'),
         note('Related tests · ' + (run.graph.tests.join(', ') || 'No direct matches')),
         ...run.graph.edges.map(edge => note(edge.from + ' → ' + edge.to))) : null,
+      ...(run.review?.roles || []).map(r => h('details', {}, h('summary', { text: roleName(r.id) + ' · ' + (r.ok ? 'approved' : 'wants changes') }), h('pre', { text: r.feedback }))),
       ...run.results.map(r => h('details', {}, h('summary', { text: r.id + ' · ' + r.status + ' · ' + r.durationMs + ' ms' }),
         h('pre', { text: [r.command.join(' '), 'Exit ' + r.exitCode, r.summary, r.logPath].join('\n') }))),
       ...edits.map(change => h('details', {}, h('summary', { text: change.file }),
