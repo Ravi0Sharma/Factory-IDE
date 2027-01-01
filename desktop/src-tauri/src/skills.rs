@@ -472,6 +472,29 @@ impl<'a> Library<'a> {
         item["legacy"] = json!(true);
         Ok(Some((item, text)))
     }
+    // The only way in for new text. Nothing here activates it.
+    fn draft(&mut self, raw: &str, fallback: &str, source: Value) -> Result<Option<Value>> {
+        let text = raw.trim_start_matches('\u{feff}');
+        ensure!(
+            !text.trim().is_empty() && !text.contains('\0'),
+            "expected non-empty text"
+        );
+        let mut item = parse(text, fallback);
+        let id = slug(item["name"].as_str().unwrap_or("Skill"));
+        let hash = self.put(text)?;
+        if self
+            .drafts
+            .iter()
+            .any(|d| d["id"] == id && d["hash"] == hash)
+        {
+            return Ok(None);
+        }
+        item["id"] = json!(id);
+        item["hash"] = json!(hash);
+        item["source"] = source;
+        self.drafts.push(item.clone());
+        Ok(Some(item))
+    }
     fn import(&mut self, files: Vec<PathBuf>) -> Result<Value> {
         if files.is_empty() {
             return Ok(Value::Null);
@@ -486,26 +509,10 @@ impl<'a> Library<'a> {
                     "only .md files can be uploaded"
                 );
                 let raw = read_local(&file, LIMIT)?;
-                let text = raw.trim_start_matches('\u{feff}');
-                ensure!(
-                    !text.trim().is_empty() && !text.contains('\0'),
-                    "expected non-empty text"
-                );
-                let mut item = parse(text, &base[..base.len() - 3]);
-                let name = item["name"].as_str().unwrap_or("Skill").to_owned();
-                let id = slug(&name);
-                let hash = self.put(text)?;
-                if self
-                    .drafts
-                    .iter()
-                    .any(|d| d["id"] == id && d["hash"] == hash)
-                {
+                let Some(mut item) = self.draft(&raw, &base[..base.len() - 3], json!(file))? else {
                     return Ok(());
-                }
-                item["id"] = json!(id);
-                item["hash"] = json!(hash);
-                item["source"] = json!(file);
-                self.drafts.push(item.clone());
+                };
+                let name = item["name"].as_str().unwrap_or("Skill").to_owned();
                 item["enabled"] = json!(false);
                 added.push(item);
                 notes.push(format!("Review {name} before activation."));
