@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+mod metrics;
 mod runs;
 
 /// Answers one query. `args` is the query's JSON argument object (or null).
@@ -12,8 +13,18 @@ pub fn query(method: &str, args: &Value) -> Result<Value> {
         "runs.filter" => runs::filter(&parse(args)?),
         "runs.pinned" => Ok(runs::pinned()),
         "runs.recent" => Ok(runs::recent(&parse(args)?)),
+        "metrics.view"
+        | "metrics.totals"
+        | "metrics.points"
+        | "metrics.buckets"
+        | "metrics.previousRange" => metrics::query(&method["metrics.".len()..], &required(args)?),
         _ => bail!("Unknown factory overview request."),
     }
+}
+
+/// JavaScript's `Math.round`: halves round up.
+fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
 }
 
 fn required<T: DeserializeOwned>(args: &Value) -> Result<T> {
