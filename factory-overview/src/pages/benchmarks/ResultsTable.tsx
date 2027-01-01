@@ -1,11 +1,12 @@
 // Sortable results table. Configuration rows expand to tasks, task rows expand to single trials.
 // Sort (?sort=&dir=) and expanded rows (?open=) live in the URL.
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { Button as AriaButton, Dialog, DialogTrigger, Popover } from 'react-aria-components'
 import { Link } from 'react-router'
-import { sortResults, taskResults, trialRunId, type SortKey } from '@/data/b-benchmarks'
-import { benchScorers, type BenchTask, type ConfigResult, type Suite, type SuiteRun } from '@/data/benchmarks'
+import { type SortKey } from '@/data/b-benchmarks'
+import { benchScorers, sortedConfigIds, type ConfigResult, type ResultsView, type Suite, type SuiteRun } from '@/data/benchmarks'
 import { agent } from '@/data/factory'
 import { cn } from '@/lib/cn'
 import { duration, num, usd } from '@/lib/format'
@@ -60,14 +61,20 @@ function Toggle({ open, onToggle, label, depth, children }: { open: boolean; onT
   )
 }
 
-export function ResultsTable({ suite, run, results, tasks }: { suite: Suite; run: SuiteRun; results: ConfigResult[]; tasks: BenchTask[] }) {
+export function ResultsTable({ suite, run, view, tags }: { suite: Suite; run: SuiteRun; view: ResultsView; tags: string[] }) {
   const [sort] = useQueryParam('sort', 'overall')
   const [dir] = useQueryParam('dir', 'desc')
   const setParams = useSetParams()
   const [open, setOpen] = useListParam('open')
   const key = (columns.some((c) => c.key === sort) ? sort : 'overall') as SortKey
   const direction = dir === 'asc' ? 'asc' : 'desc'
-  const sorted = sortResults(results, key, direction)
+  const { data: order } = useQuery({
+    queryKey: ['benchmark-sort', suite.id, run.id, tags, key, direction],
+    queryFn: () => sortedConfigIds(suite.id, run.id, tags, key, direction),
+    placeholderData: keepPreviousData,
+  })
+  const byId = new Map(view.results.map((r) => [r.config.id, r]))
+  const sorted = order ? order.flatMap((id) => byId.get(id) ?? []) : view.results
   const toggle = (id: string) => setOpen(open.includes(id) ? open.filter((x) => x !== id && !x.startsWith(`${id}~`)) : [...open, id])
   const sortBy = (k: SortKey) => {
     const nextDir = k === key ? (direction === 'desc' ? 'asc' : 'desc') : k === 'name' ? 'asc' : 'desc'
@@ -107,7 +114,7 @@ export function ResultsTable({ suite, run, results, tasks }: { suite: Suite; run
                   <td className={cell}>{duration(r.avgTime)}</td>
                   <td className={cell}>{r.completed}/{r.trials.length}</td>
                 </tr>
-                {isOpen && taskResults(run, r.config.id, tasks).map((tr) => {
+                {isOpen && (view.taskResults[r.config.id] ?? []).map((tr) => {
                   const tid = `${r.config.id}~${tr.task.id}`
                   const taskOpen = open.includes(tid)
                   return (
@@ -124,7 +131,7 @@ export function ResultsTable({ suite, run, results, tasks }: { suite: Suite; run
                         <td className={cell}>{tr.completed}/{tr.trials.length}</td>
                       </tr>
                       {taskOpen && tr.trials.map((t) => {
-                        const runId = trialRunId(suite, t)
+                        const runId = view.trialRuns[t.id]
                         return (
                           <tr key={t.id} className="border-b border-line bg-surface/50 text-fg-2">
                             <td className="py-2 pr-3 pl-3"><span className="block" style={{ paddingLeft: 78 }}>Trial {t.attempt}{!t.completed && <span className="ml-2 text-xs text-fg-muted">did not finish</span>}</span></td>

@@ -4,7 +4,7 @@ import { Button as AriaButton } from 'react-aria-components'
 import { CartesianGrid, LabelList, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { Menu, MenuItem } from '@/components/menu'
 import { axes, axisById, heatColor, type AxisId } from '@/data/b-benchmarks'
-import { benchScorers, heatCell, type BenchTask, type ConfigResult, type SuiteRun } from '@/data/benchmarks'
+import { benchScorers, type ConfigResult, type ResultsView } from '@/data/benchmarks'
 import { useQueryParam } from '@/lib/url'
 
 function AxisPicker({ label, value, onChange }: { label: string; value: AxisId; onChange: (v: string) => void }) {
@@ -81,7 +81,7 @@ export function ResultsScatter({ results }: { results: ConfigResult[] }) {
   )
 }
 
-export function Heatmaps({ run, tasks, results }: { run: SuiteRun; tasks: BenchTask[]; results: ConfigResult[] }) {
+export function Heatmaps({ view: { tasks, results, heat } }: { view: ResultsView }) {
   return (
     <section aria-label="Heatmaps" className="space-y-4">
       <div className="flex flex-wrap items-center gap-4">
@@ -106,7 +106,7 @@ export function Heatmaps({ run, tasks, results }: { run: SuiteRun; tasks: BenchT
                 <tr key={t.id}>
                   <th scope="row" className="max-w-56 truncate pr-2 text-left font-normal text-fg">{t.title}</th>
                   {results.map((r) => {
-                    const cell = heatCell(run, t.id, r.config.id, s.key)
+                    const cell = heat[s.key][t.id]?.[r.config.id] ?? { value: null, partial: false }
                     if (cell.value === null) return <td key={r.config.id} className="h-9 text-center text-fg-muted">Not scored</td>
                     const v = cell.value
                     return (

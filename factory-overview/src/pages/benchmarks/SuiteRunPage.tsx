@@ -1,13 +1,14 @@
 // Benchmark results (/factory/:alias/benchmarks/:suiteId/:suiteRunId): recommendation, facts, tag filter, scatter,
 // missing-results warning, sortable results table and heatmaps. Tag filter, axes, sort and expansion live in the URL.
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Ellipsis, Play, Trophy } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { useFake } from '@/api/client'
 import { Menu, MenuItem } from '@/components/menu'
 import { Avatar, Button, IconButton, LoadingState, Skeleton } from '@/components/ui'
-import { costBreakdown, missingByConfig, summaryText, tasksWithTags, workerTypeLabel } from '@/data/b-benchmarks'
-import { configResults, runSummary, suiteById, tagCounts, type ConfigResult, type Suite, type SuiteRun } from '@/data/benchmarks'
+import { summaryText, workerTypeLabel } from '@/data/b-benchmarks'
+import { resultsView, suiteById, type ConfigResult, type MissingTrials, type ResultsView, type Suite, type SuiteRun } from '@/data/benchmarks'
 import { agent } from '@/data/factory'
 import { person } from '@/data/people'
 import { cn } from '@/lib/cn'
@@ -19,7 +20,7 @@ import { AgentIcon } from '@/pages/workers/AgentIcon'
 import { Heatmaps, ResultsScatter } from './ResultCharts'
 import { ConfigInfo, ResultsTable } from './ResultsTable'
 
-function Recommendation({ winner }: { winner?: ConfigResult }) {
+function Recommendation({ winner }: { winner: ConfigResult | null }) {
   return (
     <section aria-label="Recommendation" className="relative isolate flex min-h-[240px] flex-col justify-center overflow-hidden rounded-lg p-8">
       {/* Soft, irregular blue shape behind the winner. */}
@@ -43,12 +44,12 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid grid-cols-[140px_1fr] gap-3 py-1.5 text-sm"><dt className="text-fg-2">{label}</dt><dd className="min-w-0">{children}</dd></div>
 }
 
-function Facts({ suite, run }: { suite: Suite; run: SuiteRun }) {
-  const s = runSummary(run)
+function Facts({ suite, run, view }: { suite: Suite; run: SuiteRun; view: ResultsView }) {
+  const s = view.summary
   const a = agent(suite.agent)
   const creator = person(run.creator)
-  const cost = costBreakdown(run.cost)
-  const option = (r: ConfigResult | undefined, note: string) => r && (
+  const cost = view.cost
+  const option = (r: ConfigResult | null, note: string | null) => r && (
     <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: r.config.color }} /><span className="font-medium">{r.config.name}</span><span className="text-fg-muted">{note}</span><ConfigInfo r={r} /></span>
   )
   return (
@@ -66,14 +67,13 @@ function Facts({ suite, run }: { suite: Suite; run: SuiteRun }) {
         <Fact label="Most efficient">{option(s.efficient, s.efficient && `${(s.efficient.overall! / s.efficient.avgCost).toFixed(2)} points per $`)}</Fact>
         <Fact label="Lowest cost option">{option(s.cheapest, s.cheapest && `${usd(s.cheapest.avgCost)} per trial`)}</Fact>
       </dl>
-      <p className="mt-3 border-t border-line pt-3 text-sm leading-6 text-fg-2">{summaryText(run)}</p>
+      <p className="mt-3 border-t border-line pt-3 text-sm leading-6 text-fg-2">{summaryText(s)}</p>
     </section>
   )
 }
 
-function TagFilter({ suite }: { suite: Suite }) {
+function TagFilter({ suite, counts }: { suite: Suite; counts: Record<string, number> }) {
   const [tags, setTags] = useListParam('tags')
-  const counts = tagCounts(suite.tasks)
   return (
     <section aria-label="Tags" className="flex flex-wrap items-center gap-2">
       <span className="mr-1 text-sm font-medium">Tags</span>
@@ -93,8 +93,7 @@ function TagFilter({ suite }: { suite: Suite }) {
   )
 }
 
-function MissingWarning({ run }: { run: SuiteRun }) {
-  const missing = missingByConfig(run)
+function MissingWarning({ missing }: { missing: MissingTrials[] }) {
   if (!missing.length) return null
   const total = missing.reduce((a, m) => a + m.missing, 0)
   return (
@@ -119,22 +118,27 @@ function MissingWarning({ run }: { run: SuiteRun }) {
 
 function Results({ suite, run }: { suite: Suite; run: SuiteRun }) {
   const [tags] = useListParam('tags')
-  const tasks = tasksWithTags(suite.tasks, tags)
-  const ids = tasks.map((t) => t.id).join(',')
-  const results = useMemo(() => configResults(run, (id) => ids.split(',').includes(id)), [run, ids])
-  const winner = useMemo(() => runSummary(run).winner, [run])
+  const { data: view, error } = useQuery({
+    queryKey: ['benchmark-results', suite.id, run.id, tags],
+    queryFn: () => resultsView(suite.id, run.id, tags),
+    placeholderData: keepPreviousData,
+  })
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Recommendation winner={winner} />
-        <Facts suite={suite} run={run} />
-      </div>
-      <TagFilter suite={suite} />
-      <ResultsScatter results={results} />
-      <MissingWarning run={run} />
-      <ResultsTable suite={suite} run={run} results={results} tasks={tasks} />
-      <Heatmaps run={run} tasks={tasks} results={results} />
-    </div>
+    <LoadingState loading={!view} error={error} skeleton={<Skeleton className="h-80" />}>
+      {view && (
+        <div className="space-y-6">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            <Recommendation winner={view.summary.winner} />
+            <Facts suite={suite} run={run} view={view} />
+          </div>
+          <TagFilter suite={suite} counts={view.tagCounts} />
+          <ResultsScatter results={view.results} />
+          <MissingWarning missing={view.missing} />
+          <ResultsTable suite={suite} run={run} view={view} tags={tags} />
+          <Heatmaps view={view} />
+        </div>
+      )}
+    </LoadingState>
   )
 }
 
