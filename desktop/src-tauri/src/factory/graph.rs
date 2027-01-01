@@ -2,6 +2,15 @@ use super::*;
 const JS: [&str; 6] = [".js", ".cjs", ".mjs", ".ts", ".jsx", ".tsx"];
 const FILES: usize = 2000;
 const EDGES: usize = 50;
+pub fn is_source(path: &str) -> bool {
+    JS.iter().any(|x| path.ends_with(x)) || path.ends_with(".rs") || path.ends_with(".py")
+}
+pub fn is_test(path: &str) -> bool {
+    re(
+        r"(^|/)(__tests__|tests?)(/|\.rs$)|\.(test|spec)\.|(^|/)test_[^/]*\.py$|_test\.py$",
+        path,
+    )
+}
 fn normalize(path: &str) -> String {
     let mut parts = vec![];
     for p in path.split('/') {
@@ -173,7 +182,7 @@ pub fn neighbors(project: &Path, snapshot: &Value, changes: &Value) -> Value {
     if let (Ok(root), Some(files)) = (project.canonicalize(), snapshot["files"].as_object()) {
         'files: for (file, hash) in files {
             let javascripts = JS.iter().any(|x| file.ends_with(x));
-            if !(javascripts || file.ends_with(".rs") || file.ends_with(".py"))
+            if !is_source(file)
                 || s(hash).starts_with("link:")
                 || re(r"(^|/)(dist|build|coverage|target|\.venv|venv)/", file)
             {
@@ -225,11 +234,7 @@ pub fn neighbors(project: &Path, snapshot: &Value, changes: &Value) -> Value {
                     break 'files;
                 }
                 edges.push(json!({"from":file,"to":target}));
-                if re(
-                    r"(^|/)(__tests__|tests?)(/|\.rs$)|\.(test|spec)\.|(^|/)test_[^/]*\.py$|_test\.py$",
-                    file,
-                ) && !tests.contains(&file)
-                {
+                if is_test(file) && !tests.contains(&file) {
                     tests.push(file);
                 }
             }
