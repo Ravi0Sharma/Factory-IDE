@@ -105,6 +105,9 @@ impl Core {
         if chat::binary("rtk").is_some() {
             parts.push("Use rtk for compact shell output, e.g. rtk git status and rtk git diff. Avoid double prefixes. Use raw output when necessary.".into());
         }
+        if !managed || chat["factory"].is_null() {
+            parts.push(chat::REPLY_NOTE.into());
+        }
         let step = self
             .store
             .list_steps(p)?
