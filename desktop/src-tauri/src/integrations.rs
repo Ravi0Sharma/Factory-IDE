@@ -4,7 +4,14 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
-use std::{io::Read, path::Path, process::Stdio, thread, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    io::Read,
+    path::Path,
+    process::Stdio,
+    thread,
+    time::Duration,
+};
 use wait_timeout::ChildExt;
 
 pub fn run(p: &str, name: &str, args: &[&str], seconds: u64) -> Result<String> {
@@ -138,6 +145,56 @@ pub fn build_graph(p: &str) -> Result<()> {
         std::fs::remove_dir_all(&folder)?;
     }
     result.map(|_| ())
+}
+/// The graph as files and the links between them, with the files that differ from the last commit marked.
+pub fn code_graph(p: &str) -> Result<Value> {
+    let file = Path::new(p).join(GRAPH).join("graph.json");
+    ensure!(
+        file.metadata()?.len() <= 256 * 1024 * 1024,
+        "The code graph is too large to show."
+    );
+    let data: Value = serde_json::from_slice(&std::fs::read(&file)?)?;
+    let mut nodes = HashMap::new();
+    let mut files = BTreeMap::new();
+    for node in array(&data["nodes"]) {
+        let (Some(id), Some(path)) = (node["id"].as_str(), node["source_file"].as_str()) else {
+            continue;
+        };
+        // Manifests and documents are in the graph too, but nearly every file points at them.
+        let ext = path.rsplit('.').next().unwrap_or_default();
+        if !["json", "toml", "yaml", "yml", "lock", "md", "txt"].contains(&ext) {
+            nodes.insert(id, path);
+            files.insert(path, 0);
+        }
+    }
+    for (i, index) in files.values_mut().enumerate() {
+        *index = i;
+    }
+    let mut links = BTreeMap::new();
+    for link in array(&data["links"]) {
+        let end = |key: &str| {
+            link[key]
+                .as_str()
+                .and_then(|id| nodes.get(id))
+                .map(|path| files[path])
+        };
+        if let (Some(from), Some(to)) = (end("source"), end("target"))
+            && from != to
+        {
+            *links.entry((from, to)).or_insert(0) += 1;
+        }
+    }
+    // Both fail in a folder without Git, and the first one before the first commit.
+    let listed = [
+        &["diff", "--name-only", "--relative", "-z", "HEAD"][..],
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+    ]
+    .map(|args| run(p, "git", args, 15).unwrap_or_default());
+    let changed: HashSet<&str> = listed.iter().flat_map(|s| s.split('\0')).collect();
+    Ok(json!({
+        "files": files.keys().map(|path| json!({"path":path,"changed":changed.contains(path)})).collect::<Vec<_>>(),
+        "links": links.iter().map(|((from, to), count)| json!([from, to, count])).collect::<Vec<_>>(),
+    }))
 }
 /// "ready" needs both the graph file and the tool that reads it.
 pub fn graph(p: &str) -> &'static str {

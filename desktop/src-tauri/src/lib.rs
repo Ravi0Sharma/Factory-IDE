@@ -112,6 +112,29 @@ impl Core {
         graphs.insert(p.into(), gave_up);
         result
     }
+    /// What the Dependencies page shows. `update` reads changed code first, which is quick when nothing changed.
+    fn code_graph(self: &Arc<Self>, p: &str, update: bool) -> Result<Value> {
+        let mut note = String::new();
+        if factory::busy(self, p) {
+            note = "Updates when the current station is done.".into();
+        } else if update && chat::binary("graphify").is_some() {
+            let mut graphs = self.graphs.lock();
+            if let Some(Some(reason)) = graphs.get(p) {
+                note = reason.clone();
+            } else if let Err(e) = Self::build_graph(&mut graphs, p) {
+                note = e.to_string();
+            }
+        }
+        let state = integrations::graph(p);
+        let mut result = if ["ready", "built"].contains(&state) {
+            integrations::code_graph(p)?
+        } else {
+            json!({"files":[],"links":[]})
+        };
+        result["state"] = json!(state);
+        result["note"] = json!(note);
+        Ok(result)
+    }
     pub fn capture(&self, p: &str, chat: &Value) -> Result<()> {
         memory::capture(&self.store, p, chat)
     }
@@ -350,6 +373,7 @@ impl Core {
                 return attachments::save(p, first.as_str().unwrap_or_default(), string(args, 1)?);
             }
             "integrations" => return integrations::get(&self.store, p),
+            "codeGraph" => return self.code_graph(p, first == true),
             "buildGraph" => {
                 let mut graphs = self.graphs.lock();
                 graphs.insert(p.into(), None);

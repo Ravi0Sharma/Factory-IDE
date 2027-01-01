@@ -63,13 +63,13 @@ fn every_bridge_method_has_a_route() {
             .collect::<Vec<_>>()
     };
     let bridge = names(include_str!("../../renderer/tauri.js"));
-    assert_eq!(bridge.len(), 51);
+    assert_eq!(bridge.len(), 52);
     assert_eq!(
         bridge
             .iter()
             .collect::<std::collections::HashSet<_>>()
             .len(),
-        51
+        52
     );
     let routes = include_str!("../src/lib.rs");
     for method in bridge {
@@ -353,6 +353,86 @@ fn real_bd_import_and_board_moves_in_a_disposable_project() -> Result<()> {
         .is_err()
     );
     assert_eq!(fs::read_to_string(file)?, raw);
+    Ok(())
+}
+
+#[test]
+fn code_graph_is_built_updated_and_kept_out_of_git() -> Result<()> {
+    if agentide::chat::binary("graphify").is_none() {
+        return Ok(());
+    }
+    let tmp = tempfile::tempdir()?;
+    let project = tmp.path().join("Projekt Ö");
+    fs::create_dir(&project)?;
+    let p = project.to_str().unwrap();
+    let core = Core::new(tmp.path().join("profile"));
+    core.store.add_project(p)?;
+    let state =
+        || -> Result<Value> { Ok(core.dispatch("integrations", &[json!(p)])?["graph"].clone()) };
+    let graph = project.join("graphify-out/graph.json");
+    // Without code there is nothing to map, and no folder is left behind.
+    assert!(core.dispatch("buildGraph", &[json!(p)]).is_err());
+    assert!(!project.join("graphify-out").exists());
+    assert_eq!(state()?, "available");
+    // Once the project has been opened, the first code in it gets a graph without asking.
+    fs::write(project.join("base.py"), "def first():\n    pass\n")?;
+    core.refresh_graph(p);
+    assert_eq!(state()?, "ready");
+    assert!(fs::read_to_string(&graph)?.contains("first"));
+    assert_eq!(
+        fs::read_to_string(project.join("graphify-out/.gitignore"))?,
+        "*\n"
+    );
+    fs::write(
+        project.join("user.py"),
+        "from base import first\n\ndef second():\n    first()\n",
+    )?;
+    core.refresh_graph(p);
+    assert!(fs::read_to_string(&graph)?.contains("second"));
+    // The page reads edits made outside AgentIde, and marks files that are not committed.
+    for args in [
+        &["init", "-q"][..],
+        &["add", "user.py"],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "t",
+        ],
+    ] {
+        assert!(
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(&project)
+                .status()?
+                .success()
+        );
+    }
+    fs::write(
+        project.join("third.py"),
+        "from base import first\n\ndef third():\n    first()\n",
+    )?;
+    let old = core.dispatch("codeGraph", &[json!(p), json!(false)])?;
+    assert_eq!(old["files"].as_array().unwrap().len(), 2);
+    let new = core.dispatch("codeGraph", &[json!(p), json!(true)])?;
+    assert_eq!(new["state"], "ready");
+    assert_eq!(new["note"], "");
+    assert_eq!(
+        new["files"],
+        json!([{"path":"base.py","changed":true},{"path":"third.py","changed":true},{"path":"user.py","changed":false}])
+    );
+    let links: Vec<_> = new["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| (l[0].clone(), l[1].clone()))
+        .collect();
+    assert_eq!(links, [(json!(1), json!(0)), (json!(2), json!(0))]);
+    let text = core.system_prompt(p, &json!({"agent":"codex"}), false)?;
+    assert!(text.contains("graphify affected"));
     Ok(())
 }
 
