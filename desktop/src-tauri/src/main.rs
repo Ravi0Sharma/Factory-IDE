@@ -262,7 +262,7 @@ fn main() -> Result<()> {
                     .add_project(p.to_str().context("Invalid test path.")?)?;
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(45));
+                    std::thread::sleep(Duration::from_secs(60));
                     eprintln!("Tauri renderer timed out");
                     handle.exit(2);
                 });
@@ -285,6 +285,12 @@ fn main() -> Result<()> {
                     }
                     NewWindowResponse::Deny
                 });
+            if smoke || driver.is_some() {
+                // macOS puts the page of a window behind others to sleep, and then a test never ends.
+                builder = builder.background_throttling(
+                    tauri::utils::config::BackgroundThrottlingPolicy::Disabled,
+                );
+            }
             if smoke {
                 builder = builder.initialization_script(include_str!("../tests/smoke.js"));
             }
