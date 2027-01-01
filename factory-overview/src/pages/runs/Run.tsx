@@ -80,6 +80,13 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
             )}
           </Section>
         )}
+        {run.used.length > 0 && (
+          <Section title="Notes and skills used">
+            <ul className="space-y-1.5">{run.used.map((u, i) => (
+              <li key={i} className="flex justify-between gap-3"><span className="min-w-0 truncate">{u.name}</span><span className="shrink-0 text-xs text-fg-3">{u.kind === 'skill' ? 'Skill' : 'Note'}{u.version && <> · <span title={u.version}>{u.version.slice(0, 12)}</span></>}</span></li>
+            ))}</ul>
+          </Section>
+        )}
         {contract && (
           <Section title="Contract">
             <p className="whitespace-pre-wrap">{contract.goal}</p>
