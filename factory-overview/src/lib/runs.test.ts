@@ -4,12 +4,22 @@ import { canvasSize, edgePath, nodePoint, toConfig } from '@/pages/blueprint/lay
 import { areaGraph, areaOf, fileGraph, fileRows, folderGraph, place } from '@/pages/dependencies/graph'
 import { dayKey, summarize } from '@/pages/metrics/summarize'
 import { inbox, evidence, question } from './decisions'
+import { completeRuns } from './runs'
 import { filterRuns, stations } from './stations'
 
 const now = new Date(2027, 0, 15, 12).getTime()
 const run = (r: Partial<Run>): Run => ({
   id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', ask: null, risk: null,
-  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], rejected: 0, reopened: 0, outcome: null, used: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+})
+
+describe('completeRuns', () => {
+  it('fills in what an older backend does not send', () => {
+    const { rejected: _1, reopened: _2, outcome: _3, used: _4, ...old } = run({})
+    const list = { active: true, mode: null, busy: false, queue: false, runs: [old as Run, run({ rejected: 2, used: [{ kind: 'note', name: 'a', version: null }] })] }
+    expect(completeRuns(list).runs[0]).toMatchObject({ rejected: 0, reopened: 0, outcome: null, used: [] })
+    expect(completeRuns(list).runs[1]).toEqual(list.runs[1])
+  })
 })
 
 describe('filterRuns', () => {

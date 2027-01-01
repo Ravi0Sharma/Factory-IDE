@@ -2,6 +2,7 @@ import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { call, host, onChange } from './host'
 import { errorToast } from '@/components/ui'
+import { completeRuns } from '@/lib/runs'
 import type { CodeGraph, Config, Factory, Reply, Report, RoleId, Run, RunAsk, RunList, Skill, Step } from './types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
@@ -20,7 +21,7 @@ function useProjectQuery<T>(key: unknown[], read: (project: string) => Promise<T
 }
 
 // Polls only while something is moving; everything else arrives through `agentide-change`.
-export const useRuns = () => useProjectQuery(['runs'], (p) => call<RunList>('listRuns', p), {
+export const useRuns = () => useProjectQuery(['runs'], async (p) => completeRuns(await call<RunList>('listRuns', p)), {
   refetchInterval: (data) => (data?.busy || data?.queue || data?.runs.some((r) => r.state === 'running') ? 10_000 : false),
 })
 export const useReplies = () => useProjectQuery(['replies'], (p) => call<{ replies: Reply[] }>('listReplies', p))

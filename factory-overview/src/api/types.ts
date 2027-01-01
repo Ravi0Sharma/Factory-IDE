@@ -13,6 +13,9 @@ export type RoleId = 'reviewer' | 'security' | 'tests'
 export type Role = { id: RoleId; why: string }
 
 export type RunChat = { id: string; title: string; agent: string; stepId: string | null; running: boolean }
+// What happened to the change after Ready. Null when the run never was ready, is unmanaged or changed no files.
+export type Outcome = { state: 'pending' | 'held' | 'reworked'; reason: string; commit: string | null; committedAt: number | null }
+export type Used = { kind: 'note' | 'skill'; name: string; version: string | null }
 export type Run = {
   id: string
   chatId: string | null
@@ -38,6 +41,10 @@ export type Run = {
   attempts: number
   suggested: Role[] // roles that fit the change but were not asked
   reviews: { id: RoleId; ok: boolean; tokens: number | null; costUsd: number | null }[] // every review so far, oldest first
+  rejected: number // times a person sent the change back
+  reopened: number // times work started again after Ready
+  outcome: Outcome | null
+  used: Used[] // approved notes and skills the run was given
   costUsd: number | null
   checks: { id: string; status: string; durationMs: number }[]
   history: { at: number; station: string }[]
