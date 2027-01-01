@@ -4,7 +4,8 @@ import { Button as AriaButton } from 'react-aria-components'
 import { Link } from 'react-router'
 import { Menu, MenuItem } from '@/components/menu'
 import { Avatar, Button, Empty, HelpTip } from '@/components/ui'
-import { accessRoles, computeQuota, computeRanges, computeUsage, prewarmPools, runnerName, workerName, type ComputeRange } from '@/data/b-settings'
+import { useOverview } from '@/api/overview'
+import { accessRoles, computeQuota, computeRanges, prewarmPools, runnerName, workerName, type ComputeRange, type ComputeUsage } from '@/data/b-settings'
 import { agents, runners } from '@/data/factory'
 import { people } from '@/data/people'
 import { topLevelRuns } from '@/data/runs'
@@ -44,7 +45,7 @@ export function Compute() {
   const [range, setRange] = useQueryParam('range', '24h')
   const [runner, setRunner] = useQueryParam('runner', 'all')
   const [worker, setWorker] = useQueryParam('worker', 'all')
-  const usage = computeUsage({ runner: runner === 'all' ? undefined : runner, worker: worker === 'all' ? undefined : worker })
+  const usage = useOverview<ComputeUsage>('settings.compute', { runner: runner === 'all' ? null : runner, worker: worker === 'all' ? null : worker }).data ?? { list: [], vcpu: 0, memoryGb: 0 }
   const r = (computeRanges.find((x) => x.id === range) ?? computeRanges[1]).id as ComputeRange
   const pools = prewarmPools.filter((p) => runner === 'all' || p.runner === runner)
   return (

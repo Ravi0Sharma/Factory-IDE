@@ -4,8 +4,9 @@ import { Check, Copy, CreditCard, KeyRound, Monitor, Moon, Plus, Sun, Trash2 } f
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Link, useParams } from 'react-router'
+import { useOverview } from '@/api/overview'
 import { Avatar, Button, IconButton, Pill, Toggle } from '@/components/ui'
-import { findSection, personalIntegrations, settingsSections, teamCompute } from '@/data/b-settings'
+import { findSection, personalIntegrations, settingsSections, type TeamCompute } from '@/data/b-settings'
 import { apiKeys, factory, ipRanges } from '@/data/factory'
 import { me, person } from '@/data/people'
 import { clockNow } from '@/lib/clock'
@@ -156,7 +157,8 @@ function Networking() {
 }
 
 function Compute() {
-  const c = teamCompute()
+  const c = useOverview<TeamCompute>('settings.teamCompute').data
+  if (!c) return null
   const legend = (
     <div className="mt-2 flex gap-4 text-xs text-fg-2">
       <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-primary" />In use</span>
