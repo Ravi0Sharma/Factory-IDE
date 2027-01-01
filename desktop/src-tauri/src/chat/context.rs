@@ -54,6 +54,7 @@ pub struct Stats {
     capacity: Option<u64>,
     used: Option<u64>,
     cost: Option<u64>,
+    pub version: Option<String>,
 }
 
 pub fn observe(event: &Value, stats: &mut Stats) {
@@ -87,6 +88,9 @@ pub fn observe(event: &Value, stats: &mut Stats) {
         &info["last_token_usage"]["total_tokens"],
     ]) {
         stats.used = Some(used);
+    }
+    if let Some(version) = event["claude_code_version"].as_str() {
+        stats.version = Some(version.into());
     }
     if matches!(string(&event["type"]), "turn.completed" | "result") {
         let usage = event.get("usage").unwrap_or(&event["stats"]);
@@ -703,7 +707,7 @@ mod tests {
                 Stats {
                     capacity: Some(20000),
                     used: Some(1000),
-                    cost: None,
+                    ..Default::default()
                 },
                 offset,
                 true,

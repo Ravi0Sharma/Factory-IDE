@@ -92,7 +92,8 @@ impl Stream<'_> {
             Action::Error(text) => self.error(&text),
             Action::Result { cost, error } => {
                 self.got_result = true;
-                if cost.is_some() {
+                // Each result carries the running total of the process; a crash may zero it.
+                if cost.is_some_and(|cost| cost > 0.0) || self.cost.is_none() {
                     self.cost = cost;
                 }
                 if let Some(error) = error {
@@ -101,6 +102,35 @@ impl Stream<'_> {
             }
         }
     }
+}
+
+// Claude Code 2.1.277 and later restores a resumed session's spend, so its total covers earlier turns too.
+fn restores_cost(version: Option<&str>) -> bool {
+    let parts = version
+        .unwrap_or_default()
+        .split('.')
+        .map_while(|part| part.parse().ok())
+        .collect::<Vec<u32>>();
+    parts.len() >= 3 && parts.as_slice() >= [2, 1, 277].as_slice()
+}
+
+fn add_cost(chat: &mut Value, resumed: &Value, total: f64, version: Option<&str>) -> f64 {
+    let seen = &chat["costSession"];
+    let before = seen["total"]
+        .as_f64()
+        .filter(|before| {
+            restores_cost(version)
+                && seen["id"] == *resumed
+                && resumed.is_string()
+                && *before <= total
+        })
+        .unwrap_or_default();
+    let turn = total - before;
+    chat["costUsd"] = json!(chat["costUsd"].as_f64().unwrap_or_default() + turn);
+    if total > 0.0 {
+        chat["costSession"] = json!({"id":chat["sessionId"],"total":total});
+    }
+    turn
 }
 
 fn signal(child: &mut Child, force: bool) {
@@ -278,6 +308,7 @@ pub fn run(
     let offset = values(&chat["messages"]).len();
     let agent = string(&chat["agent"]).to_owned();
     let label = super::agents::label(&agent);
+    let resumed = chat["sessionId"].clone();
     let mut stream = Stream {
         reservation,
         project,
@@ -356,10 +387,14 @@ pub fn run(
         }
     }
     let ok = !reservation.stop.load(Ordering::Relaxed) && !stream.failed && code == Some(0);
+    let cost = stream
+        .cost
+        .filter(|cost| *cost >= 0.0)
+        .map(|cost| add_cost(&mut stream.chat, &resumed, cost, stats.version.as_deref()));
     context::complete(&mut stream.chat, turn, stats, offset, ok);
     stream.save();
     let mut done = json!({"chatId":reservation.id,"type":"done","ok":ok && !stream.failed});
-    if let Some(cost) = stream.cost {
+    if let Some(cost) = cost {
         done["costUsd"] = json!(cost);
     }
     done
@@ -450,6 +485,11 @@ printf '%s' '{"type":"result","subtype":"success","total_cost_usd":0.0123}'
             .unwrap()
             .unwrap();
         assert_eq!(saved["sessionId"], "abc");
+        assert_eq!(saved["costUsd"], 0.0123);
+        assert_eq!(
+            reservation.core.store.list_chats(p).unwrap()[0]["costUsd"],
+            0.0123
+        );
         let roles: Vec<_> = values(&saved["messages"])
             .iter()
             .map(|m| string(&m["role"]))
@@ -463,6 +503,54 @@ printf '%s' '{"type":"result","subtype":"success","total_cost_usd":0.0123}'
                 .collect::<Vec<_>>(),
             ["start", "message", "message"]
         );
+    }
+
+    #[test]
+    fn cost_adds_up_over_turns_without_counting_a_resumed_session_twice() {
+        let (_dir, project, reservation, _capture, mut chat, _) = fixture();
+        let p = project.to_str().unwrap();
+        let mut turn = |version: &str, session: &str, totals: &[f64], sum: f64| {
+            let prepared =
+                context::prepare(&chat, "Next", p, "plan", "".into(), "", &Value::Null).unwrap();
+            let mut lines = vec![
+                json!({"type":"system","subtype":"init","session_id":session,"claude_code_version":version}),
+            ];
+            lines.extend(
+                totals
+                    .iter()
+                    .map(|t| json!({"type":"result","subtype":"success","total_cost_usd":t})),
+            );
+            let output = lines.iter().map(|l| format!("{l}\n")).collect::<String>();
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", "printf '%s' \"$1\"", "sh", &output]);
+            let done = run(
+                &reservation,
+                p,
+                chat.clone(),
+                prepared,
+                None,
+                cmd,
+                "".into(),
+            );
+            chat = reservation
+                .core
+                .store
+                .get_chat(p, &reservation.id)
+                .unwrap()
+                .unwrap();
+            let saved = chat["costUsd"].as_f64().unwrap_or(-1.0);
+            assert!((saved - sum).abs() < 1e-9, "{saved} is not {sum}");
+            done["costUsd"].as_f64()
+        };
+        // Resumed totals are per call before 2.1.277 and cover the whole session from then on.
+        assert_eq!(turn("2.1.276", "a", &[1.0], 1.0), Some(1.0));
+        assert_eq!(turn("2.1.276", "a", &[2.0], 3.0), Some(2.0));
+        assert_eq!(turn("2.1.277", "b", &[1.0, 1.5], 4.5), Some(1.5));
+        assert_eq!(turn("2.1.277", "b", &[2.0, 0.0], 5.0), Some(0.5));
+        assert_eq!(turn("2.1.277", "b", &[], 5.0), None);
+        assert_eq!(turn("2.2.0", "b", &[2.5], 5.5), Some(0.5));
+        // A total below the last one means the session's totals were not restored.
+        assert_eq!(turn("2.2.0", "b", &[0.5], 6.0), Some(0.5));
     }
 
     #[test]

@@ -375,6 +375,9 @@ impl Store {
                 if chat["buildRequested"] == true {
                     summary["buildRequested"] = json!(true);
                 }
+                if chat["costUsd"].is_number() {
+                    summary["costUsd"] = chat["costUsd"].clone();
+                }
                 result.push(summary);
             }
         }
