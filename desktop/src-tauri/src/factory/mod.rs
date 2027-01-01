@@ -326,7 +326,7 @@ fn simulate(c: &Value, paths: &Value) -> Result<Value> {
         paths.is_array() && arr(paths).len() <= 10000 && arr(paths).iter().all(Value::is_string),
         "Expected file names."
     );
-    let mut assessed = policy::assess(c, arr(paths), &Value::Null, None);
+    let mut assessed = policy::assess(c, arr(paths), &json!({"copy":true}), None);
     assessed["route"] = json!(config::route(
         c,
         s(&assessed["risk"]),
@@ -918,7 +918,8 @@ fn assess(project: &str, t: &mut Value, approved: &Value, ok: bool) {
     let c = &approved["config"];
     let work = workspace::root(t, project);
     let after = inventory::scan(&work);
-    let delta = inventory::compare(&t["baseline"], &after);
+    let mut delta = inventory::compare(&t["baseline"], &after);
+    delta["copy"] = json!(workspace::exists(t));
     let contract = &t["run"]["contract"];
     let mut assessment = policy::assess(c, arr(&delta["changes"]), &delta, Some(contract));
     let graph = graph::neighbors(&work, &after, &delta["changes"]);

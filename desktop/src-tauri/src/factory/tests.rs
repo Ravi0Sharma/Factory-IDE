@@ -1962,3 +1962,18 @@ fn agentides_own_rules_are_valid_and_cover_every_file() {
         "Add these to a line in .agentide/factory.json, by how much harm a mistake there can do: {missing:?}"
     );
 }
+
+#[test]
+fn a_file_no_line_covers_is_high_risk_and_asks_instead_of_stopping() {
+    let p = project();
+    let c = config(p.path());
+    let found = policy::assess(&c, &[json!("test/new.js")], &json!({"copy":true}), None);
+    assert_eq!(
+        (&found["risk"], &found["uncertain"], &found["requiresHuman"]),
+        (&json!("high"), &json!(false), &json!(true)),
+        "{found}"
+    );
+    // Without a copy the change would already be in the project.
+    let found = policy::assess(&c, &[json!("test/new.js")], &Value::Null, None);
+    assert_eq!(found["uncertain"], true);
+}

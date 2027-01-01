@@ -234,7 +234,13 @@ pub fn assess(c: &Value, changes: &[Value], options: &Value, contract: Option<&V
             a.review |= line["review"] == true;
         }
         if !matched {
-            a.unknown(format!("{file}: no active line covers this file."));
+            let reason = format!("{file}: no active line covers this file.");
+            // In a run's own copy nothing is at stake before a person says yes, so the highest risk is enough and the work is not lost.
+            if options["copy"] == true {
+                a.raise(2, reason);
+            } else {
+                a.unknown(reason);
+            }
         }
         if matches(&file, &c["protected"])
             || contract.is_some_and(|contract| !can_write(contract, &file))
