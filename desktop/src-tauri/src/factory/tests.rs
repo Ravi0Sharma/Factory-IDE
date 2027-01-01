@@ -844,11 +844,13 @@ fn runs_follow_a_managed_task_through_its_stages() {
     let key = s(&run["id"]).to_owned();
     let (mut t, e) = b.built(&chat, "high", json!([{"check":"unit"}]));
     b.put(&key, &t);
-    b.expect("risk", "needs_you", "Confirm the risk assessment.");
+    let run = b.expect("risk", "needs_you", "Confirm the risk assessment.");
+    assert_eq!(run["ask"], json!({"kind":"risk","chatId":chat["id"]}));
     run::accept_risk(&mut t["run"]);
     t["next"] = json!("verify");
     b.put(&key, &t);
-    b.expect("verify", "needs_you", "unit: verification required");
+    let run = b.expect("verify", "needs_you", "unit: verification required");
+    assert_eq!(run["ask"]["kind"], "step");
     pass(&mut t["run"], &e);
     t["run"]["results"][0]["durationMs"] = json!(12);
     t["next"] = json!("review");
@@ -862,12 +864,13 @@ fn runs_follow_a_managed_task_through_its_stages() {
     run::review(&mut t["run"], &e, "[[approved]]").unwrap();
     t["next"] = json!("human");
     b.put(&key, &t);
-    b.expect("human", "needs_you", "Human approval");
+    let run = b.expect("human", "needs_you", "Human approval");
+    assert_eq!(run["ask"]["kind"], "change");
     run::approve(&mut t["run"], &e).unwrap();
     t["next"] = json!("ready");
     b.put(&key, &t);
     let run = b.expect("ready", "ready", "");
-    assert!(run["readyAt"].is_u64());
+    assert!(run["readyAt"].is_u64() && run["ask"].is_null());
 
     // Later work does not reopen a finished run, but it is marked as out of date.
     file(b.root.path(), "renderer/other.css", "body{}");
@@ -927,7 +930,8 @@ fn runs_explain_human_gates_pauses_queues_and_interruptions() {
     pending["pending"] = json!("build");
     pending["run"]["busy"] = json!("build");
     b.put(&key, &pending);
-    b.expect("build", "needs_you", "Pending build. Inspect");
+    let run = b.expect("build", "needs_you", "Pending build. Inspect");
+    assert_eq!(run["ask"]["kind"], "interrupted");
     let operation = b.core.factory.acquire(b.path()).unwrap();
     *operation.cancel.task.lock() = "chat-other".into();
     b.expect("build", "needs_you", "Pending build. Inspect");
@@ -1008,7 +1012,8 @@ fn runs_use_the_real_board_column() {
     assert_eq!(b.expect("triage", "open", "")["title"], "Real task");
     chat["buildRequested"] = json!(true);
     b.core.store.save_chat(p, &mut chat).unwrap();
-    b.expect("triage", "needs_you", "start Build");
+    let run = b.expect("triage", "needs_you", "start Build");
+    assert_eq!(run["ask"], json!({"kind":"build","chatId":chat["id"]}));
     let id = s(&bead["id"]);
     for (from, to, stage, state) in [
         ("triage", "working", "build", "open"),

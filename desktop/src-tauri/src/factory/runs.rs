@@ -190,6 +190,33 @@ fn unmanaged(bead: &Value, chats: &[&Value], running: bool, approved: &Value) ->
     status(stage, "open", reason)
 }
 
+// What a run that needs someone asks, and the chat that takes the answer.
+fn ask(t: &Value, stage: &str, chats: &[&Value], main: &Value, approved: &Value) -> Value {
+    let (kind, chat) = if t.is_null() {
+        let requested = chats
+            .iter()
+            .find(|c| c["buildRequested"] == true && c["stepId"] == "triage");
+        let kind = if approved.is_null() {
+            "build"
+        } else {
+            "contract"
+        };
+        (kind, requested.map_or(main, |chat| *chat))
+    } else if truth(&t["pending"]) {
+        ("interrupted", main)
+    } else {
+        match stage {
+            "human" => ("change", main),
+            "risk" => ("risk", main),
+            _ => ("step", main),
+        }
+    };
+    if chat.is_null() {
+        return Value::Null;
+    }
+    json!({"kind":kind,"chatId":chat["id"]})
+}
+
 pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
     let approved = approval(core, project)?;
     let before = active(core, project)?;
@@ -318,6 +345,7 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
                 "stage":view.stage,
                 "state":view.state,
                 "reason":crate::store::cut(&view.reason, 600),
+                "ask":if view.state=="needs_you"{ask(t,view.stage,chats,main,&approved)}else{Value::Null},
                 "risk":r["assessment"]["risk"].as_str().filter(|risk|["low","medium","high"].contains(risk)),
                 "startedAt":r["startedAt"].as_u64().or_else(||chats.iter().filter_map(|chat|time(&chat["createdAt"])).min()),
                 "updatedAt":updated,
