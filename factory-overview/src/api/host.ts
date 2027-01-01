@@ -3,6 +3,7 @@
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>
 type Host = {
   project: () => string | null
+  pageChanged: (path: string) => void
   openChat: (id: string) => void
   askAbout: (text: string) => void
   newTask: () => void

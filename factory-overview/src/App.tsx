@@ -1,8 +1,9 @@
 // Pages shown inside AgentIde. The desktop sidebar navigates by setting the hash, so paths here must match desktop/renderer/app.js.
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Component, lazy, Suspense, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, HashRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
+import { host } from '@/api/host'
 import { queryClient, useProject } from '@/api/hooks'
 import { Empty, ReloadMessage } from '@/components/ui'
 import { IN_DESKTOP } from '@/lib/desktop'
@@ -25,6 +26,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 function Layout() {
   const project = useProject()
   const { pathname } = useLocation()
+  useEffect(() => host().pageChanged(pathname), [pathname]) // keeps the desktop sidebar on the right item
   if (!project) return <div className="p-6"><Empty title="No project open" text="Open a folder in the sidebar." /></div>
   return <ErrorBoundary key={`${project} ${pathname}`}><Suspense fallback={null}><Outlet /></Suspense></ErrorBoundary>
 }
