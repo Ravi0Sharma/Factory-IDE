@@ -3,12 +3,13 @@ import { RotateCcw, Save, Settings2, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useFake } from '@/api/client'
+import { useOverview } from '@/api/overview'
 import { Button, Empty, IconButton, LoadingState, Pill, Segmented, Skeleton, Toggle } from '@/components/ui'
 import { scoreOf } from '@/data/a-runExtras'
 import { scorerInstructions } from '@/data/definitionFiles'
 import { agent, agents, runners } from '@/data/factory'
 import { clockToday } from '@/data/metrics'
-import { judgeRuns, scoredSubRun, scorerById, scorerDaily, type Scorer } from '@/data/scorers'
+import { scorerById, type Scorer, type ScorerView } from '@/data/scorers'
 import { totalCost, type AgentId } from '@/data/types'
 import { duration, formatDateTime, usd } from '@/lib/format'
 import { useQueryParam } from '@/lib/url'
@@ -22,8 +23,9 @@ function DetailsTab({ s }: { s: Scorer }) {
   const navigate = useNavigate()
   const [metric, setMetric] = useQueryParam('chart', 'pass')
   const [agentFilter, setAgentFilter] = useState<AgentId[]>([s.agent])
-  const daily = useMemo(() => scorerDaily(s.id, clockToday()), [s.id])
-  const rows = useMemo(() => judgeRuns(s.id).map((judge) => ({ judge, score: scoreOf(judge), sub: scoredSubRun(judge) })), [s.id])
+  const view = useOverview<ScorerView>('scorers.view', { id: s.id, today: clockToday(), days: 30 }).data
+  const daily = view?.daily ?? []
+  const rows = useMemo(() => (view?.judges ?? []).map(({ judge, sub }) => ({ judge, score: scoreOf(judge), sub: sub ?? undefined })), [view])
   const visible = rows.filter((r) => !agentFilter.length || agentFilter.includes(r.judge.executor))
   return (
     <div className="space-y-6">
