@@ -4,6 +4,7 @@ mod graph;
 mod inventory;
 mod policy;
 mod run;
+mod runs;
 #[cfg(unix)]
 mod verify;
 
@@ -133,6 +134,7 @@ fn plan(core: &Core) -> Result<bool> {
 #[derive(Default)]
 struct Cancellation {
     flag: AtomicBool,
+    task: Mutex<String>,
     #[cfg(unix)]
     process: Mutex<Option<u32>>,
 }
@@ -835,6 +837,7 @@ fn execute(
     ensure!(!approved.is_null(), "Activate Factory first.");
     let result = (|| -> Result<Value> {
         let operation = core.factory.acquire(project)?;
+        *operation.cancel.task.lock() = key(chat)?;
         ensure!(!plan(core)?, "Leave Plan mode before starting Factory.");
         live(core, project, &approved)?;
         if action == "contract" {
@@ -996,6 +999,7 @@ pub fn dispatch(core: &Arc<Core>, project: &str, method: &str, args: &[Value]) -
             Ok(json!({"ok":true}))
         }
         "listBeads" => list(core, project),
+        "listRuns" => runs::list(core, project),
         _ => bail!("Unknown Factory method: {method}"),
     }
 }

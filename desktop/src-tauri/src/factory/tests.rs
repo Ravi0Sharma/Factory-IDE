@@ -695,3 +695,286 @@ fn stopping_factory_terminates_running_verification_group() {
     assert_eq!(r["results"][0]["status"], "aborted", "{}", r["results"]);
     assert!(cancel.process.lock().is_none());
 }
+
+struct Board {
+    profile: tempfile::TempDir,
+    root: tempfile::TempDir,
+    core: Arc<Core>,
+    config: Value,
+}
+impl Board {
+    fn new(mode: &str) -> Self {
+        let (root, profile) = (project(), project());
+        file(
+            root.path(),
+            "package.json",
+            r#"{"scripts":{"test":"node -v"}}"#,
+        );
+        let mut c = config(root.path());
+        c["mode"] = json!(mode);
+        config::save(root.path(), &c).unwrap();
+        let core = Core::new(profile.path().into());
+        core.store
+            .add_project(root.path().to_str().unwrap())
+            .unwrap();
+        let fingerprint = inventory::fingerprint(root.path(), &c).unwrap();
+        let board = Self {
+            profile,
+            root,
+            core,
+            config: c,
+        };
+        board.put(
+            "approval",
+            &json!({"config":board.config,"fingerprint":fingerprint,"approvedAt":now()}),
+        );
+        board
+    }
+    fn path(&self) -> &str {
+        self.root.path().to_str().unwrap()
+    }
+    fn file(&self, name: &str) -> PathBuf {
+        dir(&self.core, self.path())
+            .unwrap()
+            .join(format!("{name}.json"))
+    }
+    fn put(&self, name: &str, v: &Value) {
+        write(&self.file(name), v).unwrap();
+    }
+    fn chat(&self, opts: Value) -> Value {
+        self.core.store.create_chat(self.path(), &opts).unwrap()
+    }
+    fn list(&self) -> Value {
+        self.core
+            .dispatch("listRuns", &[json!(self.path())])
+            .unwrap()
+    }
+    fn run(&self) -> Value {
+        let list = self.list();
+        assert_eq!(arr(&list["runs"]).len(), 1, "{list}");
+        list["runs"][0].clone()
+    }
+    fn expect(&self, stage: &str, state: &str, reason: &str) -> Value {
+        let run = self.run();
+        assert_eq!(
+            (s(&run["stage"]), s(&run["state"])),
+            (stage, state),
+            "{run}"
+        );
+        assert!(s(&run["reason"]).contains(reason), "{run}");
+        assert_eq!(reason.is_empty(), s(&run["reason"]).is_empty(), "{run}");
+        run
+    }
+    // A task whose Build finished with the current files as evidence.
+    fn built(&self, chat: &Value, risk: &str, criteria: Value) -> (Value, Value) {
+        let (_, mut r, e) = prepared(self.root.path(), s(&self.config["mode"]), risk, criteria);
+        r["contract"]["goal"] = json!("Update the theme");
+        let t = json!({"id":chat["id"],"run":r,"approval":e["fingerprint"],"queued":false,"next":run::gate(&r, &e)["next"]});
+        (t, e)
+    }
+}
+
+#[test]
+fn runs_follow_a_managed_task_through_its_stages() {
+    let b = Board::new("Assisted");
+    let chat = b.chat(json!({"agent":"codex","title":"Theme"}));
+    assert_eq!(b.list()["runs"], json!([]));
+    let contract = json!({"goal":"Update the theme","scope":["**"],"protected":[],"done_when":[{"check":"unit"}]});
+    execute(&b.core, b.path(), &chat, "contract", &contract).unwrap();
+    let run = b.expect("plan", "needs_you", "Start Plan.");
+    assert_eq!(run["id"], format!("chat-{}", s(&chat["id"])));
+    assert_eq!(run["chatId"], chat["id"]);
+    assert_eq!(run["beadId"], Value::Null);
+    assert_eq!(run["title"], "Theme");
+    assert_eq!(run["goal"], "Update the theme");
+    assert_eq!(run["agent"], "codex");
+    assert_eq!(run["managed"], true);
+    assert_eq!(run["costUsd"], Value::Null);
+    assert!(run["startedAt"].is_u64() && run["tokenLimit"].is_u64());
+
+    let key = s(&run["id"]).to_owned();
+    let (mut t, e) = b.built(&chat, "high", json!([{"check":"unit"}]));
+    b.put(&key, &t);
+    b.expect("risk", "needs_you", "Confirm the risk assessment.");
+    run::accept_risk(&mut t["run"]);
+    t["next"] = json!("verify");
+    b.put(&key, &t);
+    b.expect("verify", "needs_you", "unit: verification required");
+    pass(&mut t["run"], &e);
+    t["run"]["results"][0]["durationMs"] = json!(12);
+    t["next"] = json!("review");
+    b.put(&key, &t);
+    let run = b.expect("review", "needs_you", "Independent review required.");
+    assert_eq!(run["risk"], "high");
+    assert_eq!(
+        run["checks"][0],
+        json!({"id":"unit","status":"passed","durationMs":12})
+    );
+    run::review(&mut t["run"], &e, "[[approved]]").unwrap();
+    t["next"] = json!("human");
+    b.put(&key, &t);
+    b.expect("human", "needs_you", "Human approval");
+    run::approve(&mut t["run"], &e).unwrap();
+    t["next"] = json!("ready");
+    b.put(&key, &t);
+    let run = b.expect("ready", "ready", "");
+    assert!(run["readyAt"].is_u64());
+
+    // Later work does not reopen a finished run, but it is marked as out of date.
+    file(b.root.path(), "renderer/other.css", "body{}");
+    b.expect("ready", "ready", "changed after this was verified");
+    file(
+        b.root.path(),
+        "package.json",
+        r#"{"scripts":{"test":"node --version"}}"#,
+    );
+    b.expect("ready", "ready", "changed after this was verified");
+    assert_eq!(b.list()["active"], true);
+}
+
+#[test]
+fn runs_explain_human_gates_pauses_queues_and_interruptions() {
+    let b = Board::new("Factory");
+    let chat = b.chat(json!({"agent":"codex"}));
+    let key = key(&chat).unwrap();
+    let (mut t, e) = b.built(&chat, "low", json!(["Look at it", {"check":"unit"}]));
+    b.put(&key, &t);
+    b.expect("verify", "open", "unit: verification required");
+    pass(&mut t["run"], &e);
+    t["next"] = json!("human");
+    b.put(&key, &t);
+    b.expect("human", "needs_you", "Look at it");
+
+    let mut paused = t.clone();
+    paused["next"] = json!("paused");
+    paused["run"]["station"] = json!("paused");
+    push(
+        &mut paused["run"]["history"],
+        json!({"at":now(),"station":"paused","reason":"x"}),
+    );
+    paused["run"]["tokens"] = paused["run"]["limits"]["tokens"].clone();
+    b.put(&key, &paused);
+    b.expect("risk", "paused", "Task token budget exhausted.");
+
+    let mut queued = t.clone();
+    queued["queued"] = json!(true);
+    queued["next"] = json!("plan");
+    b.put(&key, &queued);
+    b.expect("plan", "queued", "");
+
+    let mut blocked = t.clone();
+    blocked["block"] = json!("Agent stopped or failed.");
+    blocked["next"] = json!("build");
+    b.put(&key, &blocked);
+    b.expect("build", "paused", "Agent stopped or failed.");
+
+    let mut stale = t.clone();
+    stale["approval"] = json!("old");
+    stale["next"] = json!("plan");
+    b.put(&key, &stale);
+    b.expect("plan", "paused", "Review your contract");
+
+    let mut pending = t.clone();
+    pending["pending"] = json!("build");
+    pending["run"]["busy"] = json!("build");
+    b.put(&key, &pending);
+    b.expect("build", "needs_you", "Pending build. Inspect");
+    let operation = b.core.factory.acquire(b.path()).unwrap();
+    *operation.cancel.task.lock() = "chat-other".into();
+    b.expect("build", "needs_you", "Pending build. Inspect");
+    assert_eq!(b.list()["busy"], true);
+    *operation.cancel.task.lock() = key.clone();
+    b.expect("build", "running", "");
+    drop(operation);
+
+    fs::write(b.file(&key), "{").unwrap();
+    let run = b.expect("triage", "paused", "Could not read the task file");
+    assert_eq!(run["managed"], true);
+    assert_eq!(run["chatId"], chat["id"]);
+    assert_eq!(fs::read_to_string(b.file(&key)).unwrap(), "{");
+    b.core.store.delete_chat(b.path(), s(&chat["id"])).unwrap();
+    assert_eq!(b.list()["runs"], json!([]));
+    assert!(b.profile.path().is_dir());
+}
+
+#[test]
+fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
+    let b = Board::new("Factory");
+    b.chat(json!({"agent":"claude","title":"Just a chat"}));
+    let first = b.chat(json!({"agent":"codex","beadId":"demo-1","title":"First"}));
+    let mut costs = vec![];
+    for cost in [0.25, 0.5] {
+        let mut chat = b.chat(json!({"agent":"claude","beadId":"demo-1","title":"Later"}));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        chat["costUsd"] = json!(cost);
+        b.core.store.save_chat(b.path(), &mut chat).unwrap();
+        costs.push(chat["id"].clone());
+    }
+    let run = b.expect("triage", "open", "");
+    assert_eq!(run["id"], "bead-demo-1");
+    assert_eq!(run["beadId"], "demo-1");
+    assert_eq!(run["managed"], false);
+    assert_eq!(run["chatId"], costs[1]);
+    assert_eq!(run["costUsd"], 0.75);
+    assert_eq!(arr(&run["chats"]).len(), 3);
+    assert_eq!(run["chats"][0]["id"], costs[1]);
+
+    let (mut t, _) = b.built(&first, "low", json!([{"check":"unit"}]));
+    t["beadId"] = json!("demo-1");
+    t["edits"] = json!([{"path":"a","before":"SECRET","after":"SECRET"}]);
+    t["baseline"] = json!({"files":{"a":"SECRET"}});
+    t["plan"] = json!("SECRET");
+    t["run"]["results"] = json!([{"id":"unit","status":"failed","summary":"SECRET","logPath":"SECRET","durationMs":3}]);
+    push(
+        &mut t["run"]["history"],
+        json!({"at":now(),"station":"verify","results":["SECRET"],"contract":{"goal":"SECRET"}}),
+    );
+    b.put("bead-demo-1", &t);
+    let run = b.run();
+    assert_eq!(run["managed"], true);
+    assert_eq!(run["chatId"], first["id"]);
+    assert_eq!(run["title"], "First");
+    assert_eq!(run["changes"], json!(["renderer/style.css"]));
+    assert!(!run.to_string().contains("SECRET"), "{run}");
+    assert!(
+        arr(&run["history"])
+            .iter()
+            .all(|e| e.as_object().unwrap().len() == 2)
+    );
+}
+
+#[test]
+fn runs_use_the_real_board_column() {
+    if crate::chat::binary("bd").is_none() {
+        return;
+    }
+    let b = Board::new("Factory");
+    fs::remove_file(b.file("approval")).unwrap();
+    let p = b.path();
+    crate::beads::init(p).unwrap();
+    let bead = crate::beads::create(p, &json!({"title":"Real task"})).unwrap();
+    crate::beads::create(p, &json!({"title":"No chat yet"})).unwrap();
+    b.chat(json!({"beadId":"gone-1"}));
+    let mut chat = b.chat(json!({"beadId":bead["id"],"stepId":"triage"}));
+    assert_eq!(b.expect("triage", "open", "")["title"], "Real task");
+    chat["buildRequested"] = json!(true);
+    b.core.store.save_chat(p, &mut chat).unwrap();
+    b.expect("triage", "needs_you", "start Build");
+    let id = s(&bead["id"]);
+    for (from, to, stage, state) in [
+        ("triage", "working", "build", "open"),
+        ("working", "review", "review", "open"),
+        ("review", "ready", "ready", "ready"),
+    ] {
+        crate::beads::move_bead(p, id, from, to).unwrap();
+        let run = b.expect(stage, state, "");
+        assert_eq!(run["readyAt"].is_u64(), stage == "ready", "{run}");
+    }
+    assert_eq!(b.list()["active"], false);
+    let fingerprint = inventory::fingerprint(b.root.path(), &b.config).unwrap();
+    b.put(
+        "approval",
+        &json!({"config":b.config,"fingerprint":fingerprint}),
+    );
+    b.expect("review", "open", "Closed outside verification");
+}
