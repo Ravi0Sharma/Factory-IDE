@@ -11,6 +11,7 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 use uuid::Uuid;
 
@@ -177,16 +178,67 @@ pub fn save(store: &Store, p: &str, kind: &str, text: &str, chat: &Value) -> Res
         .write_all(body.as_bytes())?;
     Ok(name)
 }
+// Same patterns as chat/context.rs, plus quoted keys and key blocks that were cut off.
+fn mask(text: &str) -> String {
+    static KEY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|\z)")
+            .unwrap()
+    });
+    static SECRET: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)((?:password|secret|token|api[_-]?key)["']?\s*[=:]\s*|bearer\s+)\S+"#)
+            .unwrap()
+    });
+    static TOKEN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:sk-|ghp_|github_pat_)[a-zA-Z0-9_-]{12,}").unwrap());
+    let text = KEY.replace_all(text, "[private key]");
+    let text = SECRET.replace_all(&text, "${1}[redacted]");
+    TOKEN.replace_all(&text, "[redacted]").into_owned()
+}
+fn without_code(text: &str) -> String {
+    let mut fence = None;
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let s = line.trim();
+        let mark = s.chars().next().unwrap_or(' ');
+        let n = s.chars().take_while(|c| *c == mark).count();
+        if let Some((open, size)) = fence {
+            if mark == open && n >= size && s.chars().count() == n {
+                fence = None;
+            }
+        } else if "`~".contains(mark) && n >= 3 && (mark == '~' || !s[n..].contains('`')) {
+            fence = Some((mark, n));
+        } else {
+            lines.push(line);
+        }
+    }
+    lines.join("\n")
+}
+fn short(text: &str, n: usize) -> String {
+    if text.chars().count() <= n {
+        text.into()
+    } else {
+        format!("{}…", cut(text, n - 1).trim_end())
+    }
+}
 pub fn capture(store: &Store, p: &str, chat: &Value) -> Result<()> {
-    if chat["beadId"].is_string()
+    // chat["factory"] stays on a chat after its run. Only the last user message
+    // says whether this very turn was a station turn, which learn() covers.
+    let messages = array(&chat["messages"]);
+    let station = messages
+        .iter()
+        .rev()
+        .find(|m| m["role"] == "user")
+        .is_some_and(|m| m["station"] == true);
+    if !station
+        && chat["beadId"].is_string()
         && matches!(chat["stepId"].as_str(), Some("build" | "review"))
-        && location(store, p, false)?.auto
-        && let Some(last) = array(&chat["messages"])
-            .last()
-            .filter(|m| m["role"] == "assistant")
-        && let Some(text) = last["text"].as_str().filter(|s| !s.trim().is_empty())
+        && let Some(last) = messages.last().filter(|m| m["role"] == "assistant")
     {
-        save(store, p, "Lesson", &cut(text, 20000), chat)?;
+        let text = mask(&without_code(last["text"].as_str().unwrap_or("")));
+        // A word or two, such as "Done.", teaches nothing.
+        if text.split_whitespace().nth(2).is_some() && location(store, p, false)?.auto {
+            save(store, p, "Lesson", &short(text.trim(), 2000), chat)?;
+        }
     }
     Ok(())
 }
@@ -511,6 +563,9 @@ mod tests {
             self.review(&name, "approved", files, "");
             name
         }
+        fn read(&self, name: &str) -> String {
+            fs::read_to_string(self.folder().join(name)).unwrap()
+        }
     }
     #[test]
     fn newer_notes_never_hide_an_approved_one() {
@@ -539,5 +594,33 @@ mod tests {
         assert!(list["hidden"].as_u64().unwrap() >= 50);
         assert_eq!(notes(&folder).unwrap().len(), 100);
         assert!(!notes(&folder).unwrap().contains(&name));
+    }
+
+    #[test]
+    fn only_plain_chats_are_captured_as_short_text() {
+        let s = Setup::new();
+        let capture = |station: bool, text: &str| {
+            let before = notes(&s.folder()).unwrap();
+            let chat = json!({"id":"c","beadId":"bead-1","stepId":"build","factory":{"station":"build"},"messages":[
+                {"role":"user","text":"go","station":true},{"role":"assistant","text":"first"},
+                {"role":"user","text":"more","station":station},{"role":"assistant","text":text}]});
+            s.core.capture(&s.p, &chat).unwrap();
+            notes(&s.folder())
+                .unwrap()
+                .into_iter()
+                .find(|n| !before.contains(n))
+                .map(|n| s.read(&n))
+        };
+        let reply = "The cookie expired too early.\n```json\n{\"edits\":[]}\n```\n";
+        assert_eq!(capture(true, reply), None);
+        let saved = capture(false, reply).unwrap();
+        assert!(saved.contains("expired too early") && !saved.contains("edits"));
+        assert_eq!(capture(false, "```json\n{\"edits\":[]}\n```"), None);
+        assert_eq!(capture(false, "Done."), None);
+        assert_eq!(capture(false, "Look:\n~~~\none two three four"), None);
+        let long = capture(false, &"word ".repeat(1000)).unwrap();
+        assert!(long.chars().count() < 2300 && long.contains('…'));
+        let secret = capture(false, "Use password=hunter2 for the test").unwrap();
+        assert!(!secret.contains("hunter2"));
     }
 }
