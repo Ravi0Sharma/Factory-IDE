@@ -282,7 +282,7 @@ impl Core {
             "deleteStep" => self.store.delete_step(p, id()?)?,
             "getFactory" | "simulateFactory" | "saveFactory" | "activateFactory"
             | "factoryReport" | "factoryAction" | "factoryQueue" | "factoryStop" | "listBeads"
-            | "listRuns" => {
+            | "listRuns" | "suggestRoles" => {
                 return factory::dispatch(self, p, method, args);
             }
             "beadsStatus" => return beads::status(p),
