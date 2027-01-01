@@ -1,0 +1,60 @@
+//! View-only factory demo: every piece of demo content (factory, runs, logs, metrics, benchmarks,
+//! settings and the factory definition files) is generated here and served to `factory-demo/`
+//! through the `demo` Tauri command. `src/bin/demo_dataset.rs` writes the same dataset as JSON
+//! for the demo's browser dev server and tests.
+//!
+//! The dataset is a JSON object keyed by the demo's data modules (`factory`, `runs`, `metrics`, …).
+use anyhow::{Result, bail};
+use serde_json::{Value, json};
+use std::sync::OnceLock;
+
+mod bench_views;
+mod benchmarks;
+mod blueprint;
+mod definition;
+mod delivery;
+mod destinations;
+mod factory;
+mod improvements;
+mod inbox;
+mod metrics;
+mod people;
+pub mod rng;
+mod run_extras;
+mod run_logs;
+mod runs;
+mod scorers;
+mod settings;
+
+/// The whole demo dataset. It is deterministic, so it is built once.
+pub fn dataset() -> &'static Value {
+    static DATA: OnceLock<Value> = OnceLock::new();
+    DATA.get_or_init(|| {
+        json!({
+        "people": people::data(),
+        "factory": factory::data(),
+        "runs": runs::data(),
+        "runLogs": run_logs::data(),
+        "inbox": inbox::data(),
+        "a-runExtras": run_extras::data(),
+        "scorers": scorers::data(),
+        "improvements": improvements::data(),
+        "b-destinations": destinations::data(),
+        "metrics": metrics::data(),
+        "benchmarks": benchmarks::data(),
+        "b-benchmarks": bench_views::data(),
+        "b-settings": settings::data(),
+        "definitionFiles": definition::data(),
+        "delivery": delivery::data(),
+        "a-blueprint": blueprint::data(),
+        })
+    })
+}
+
+/// Requests from the demo page. Read-only and project independent.
+pub fn dispatch(method: &str) -> Result<Value> {
+    match method {
+        "dataset" => Ok(dataset().clone()),
+        _ => bail!("Unknown demo request."),
+    }
+}
