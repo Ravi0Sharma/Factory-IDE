@@ -4,7 +4,7 @@ import type { Run } from '@/api/types'
 import { Empty, LoadingState, Segmented } from '@/components/ui'
 import { useNow } from '@/lib/clock'
 import { duration, num, pct, usd } from '@/lib/format'
-import { agentName, stateColor, stationName, stations } from '@/lib/stations'
+import { agentName, roleName, stateColor, stationName, stations } from '@/lib/stations'
 import { Page } from '@/shell/Page'
 import { BarList, MetricChart } from './Chart'
 import { summarize } from './summarize'
@@ -54,6 +54,22 @@ function Body({ runs, days }: { runs: Run[]; days: number }) {
           <BarList format={num} rows={m.byAgent.map(([id, value]) => ({ key: id, name: agentName[id] ?? id, value }))} />
         </ChartCard>
       </div>
+      {m.byRole.length > 0 && (
+        <ChartCard title="What reviews find" sub="A role that rarely asks for changes may not be worth its cost">
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="text-xs text-fg-3"><tr>{['Role', 'Reviews', 'Asked for changes', 'Tokens', 'Cost'].map((t, i) => <th key={t} className={`py-1 font-normal ${i ? 'text-right' : ''}`}>{t}</th>)}</tr></thead>
+            <tbody>{m.byRole.map((r) => (
+              <tr key={r.id} className="border-t border-line">
+                <th scope="row" className="py-2 font-medium">{roleName[r.id]}</th>
+                <td className="text-right">{num(r.reviews)}</td>
+                <td className="text-right">{num(r.found)} ({pct(r.found / r.reviews)})</td>
+                <td className="text-right">{r.tokens ? num(r.tokens) : 'No data'}</td>
+                <td className="text-right">{r.cost === null ? 'No data' : usd(r.cost)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </ChartCard>
+      )}
     </div>
   )
 }

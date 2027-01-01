@@ -1,5 +1,5 @@
 // Numbers for the Metrics page, computed from the project's own runs.
-import type { Run } from '@/api/types'
+import type { RoleId, Run } from '@/api/types'
 
 export const dayKey = (ms: number) => {
   const d = new Date(ms)
@@ -22,6 +22,12 @@ export function summarize(all: Run[], days: number, now: number) {
   const timed = ready.filter((r) => r.managed && r.startedAt !== null && r.readyAt !== null)
   const checks = runs.flatMap((r) => r.checks)
   const costs = runs.filter((r) => r.costUsd !== null)
+  const reviews = runs.flatMap((r) => r.reviews)
+  const byRole = (['reviewer', 'security', 'tests'] as RoleId[]).map((id) => {
+    const own = reviews.filter((v) => v.id === id)
+    const paid = own.filter((v) => v.costUsd !== null)
+    return { id, reviews: own.length, found: own.filter((v) => !v.ok).length, tokens: sum(own.map((v) => v.tokens ?? 0)), cost: paid.length ? sum(paid.map((v) => v.costUsd!)) : null }
+  }).filter((r) => r.reviews)
   const byAgent = new Map<string, number>()
   for (const r of runs) if (r.agent) byAgent.set(r.agent, (byAgent.get(r.agent) ?? 0) + 1)
   return {
@@ -29,7 +35,7 @@ export function summarize(all: Run[], days: number, now: number) {
     ready: ready.length,
     needsYou: runs.filter((r) => r.state === 'needs_you' || r.state === 'paused').length,
     timeToReady: median(timed.map((r) => r.readyAt! - r.startedAt!)),
-    tokens: sum(runs.map((r) => r.tokens)),
+    tokens: sum(runs.map((r) => r.tokens + r.reviewTokens)),
     repairs: sum(runs.map((r) => r.attempts)),
     checksPassed: checks.length ? checks.filter((c) => c.status === 'passed').length / checks.length : null,
     checks: checks.length,
@@ -39,6 +45,7 @@ export function summarize(all: Run[], days: number, now: number) {
       const day = runs.filter((r) => dayKey(r.updatedAt) === date)
       return { date, ready: day.filter((r) => r.state === 'ready').length, other: day.filter((r) => r.state !== 'ready').length, cost: sum(day.map((r) => r.costUsd ?? 0)) }
     }),
+    byRole,
     byAgent: [...byAgent].sort((a, b) => b[1] - a[1]),
   }
 }

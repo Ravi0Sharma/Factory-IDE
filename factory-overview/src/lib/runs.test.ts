@@ -66,6 +66,13 @@ describe('summarize', () => {
     expect(m.daily.at(-1)).toMatchObject({ date: dayKey(now), ready: 2, other: 0, cost: 1.5 })
     expect(m.daily.at(-4)).toMatchObject({ ready: 0, other: 1, cost: 0.5 })
   })
+  it('counts what each role found, and leaves out roles that never looked', () => {
+    const said = (id: 'reviewer' | 'security', ok: boolean, costUsd: number | null) => ({ id, ok, tokens: 10, costUsd })
+    const { byRole } = summarize([run({ reviews: [said('reviewer', false, 0.1), said('reviewer', true, 0.2)] }), run({ reviews: [said('security', true, null)] })], 7, now)
+    expect(byRole.map((r) => [r.id, r.reviews, r.found, r.tokens])).toEqual([['reviewer', 2, 1, 20], ['security', 1, 0, 10]])
+    expect(byRole[0].cost).toBeCloseTo(0.3)
+    expect(byRole[1].cost).toBeNull()
+  })
   it('says nothing instead of zero when there is no data', () => {
     const empty = summarize([run({})], 7, now)
     expect([empty.cost, empty.timeToReady, empty.checksPassed]).toEqual([null, null, null])
