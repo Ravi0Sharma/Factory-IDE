@@ -11,7 +11,8 @@ import { Button, Card, Empty, LoadingState } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { useNow } from '@/lib/clock'
 import { duration, formatDateTime, num, relativeTime, usd } from '@/lib/format'
-import { agentName, stateColor, stationName, stations } from '@/lib/stations'
+import { verdicts } from '@/lib/decisions'
+import { agentName, roleName, stateColor, stationName, stations } from '@/lib/stations'
 import { Page } from '@/shell/Page'
 
 export default function RunPage() {
@@ -37,13 +38,15 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
   const now = useNow()
   const contract = report?.run?.contract
   const results = report?.run?.results ?? []
+  const said = verdicts(report)
+  const why = report?.run?.assessment?.roles ?? []
   const facts: [string, ReactNode][] = [
     ['Task', run.beadId ?? 'None'],
     ['Agent', run.agent ? agentName[run.agent] ?? run.agent : 'None'],
     ['Updated', relativeTime(run.updatedAt, now)],
     ...(run.startedAt ? [['Started', formatDateTime(run.startedAt)] as [string, ReactNode]] : []),
     ...(run.risk ? [['Risk', run.risk[0].toUpperCase() + run.risk.slice(1)] as [string, ReactNode]] : []),
-    ...(run.managed ? [['Working time', `${Math.round(run.activeMs / 60_000)}${run.minuteLimit ? ` of ${run.minuteLimit}` : ''} min`], ['Tokens', `${num(run.tokens)}${run.tokenLimit ? ` of ${num(run.tokenLimit)}` : ''}`], ['Repairs', String(run.attempts)]] as [string, ReactNode][] : []),
+    ...(run.managed ? [['Working time', `${Math.round(run.activeMs / 60_000)}${run.minuteLimit ? ` of ${run.minuteLimit}` : ''} min`], ['Tokens', `${num(run.tokens)}${run.tokenLimit ? ` of ${num(run.tokenLimit)}` : ''}`], ...(run.reviewTokens ? [['Review tokens', `${num(run.reviewTokens)}${run.reviewTokenLimit ? ` of ${num(run.reviewTokenLimit)}` : ''}`]] : []), ['Repairs', String(run.attempts)]] as [string, ReactNode][] : []),
     ...(run.costUsd !== null ? [['Cost', usd(run.costUsd)] as [string, ReactNode]] : []),
   ]
   return (
@@ -81,6 +84,16 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
               <li key={c.id}><details><summary className="flex cursor-pointer items-center gap-2"><span aria-hidden className="size-2 rounded-full" style={{ background: c.status === 'passed' ? stateColor.ready : stateColor.paused }} /><span className="flex-1 font-medium">{c.id}</span><span className="text-xs text-fg-3">{c.status}{c.durationMs ? ` · ${duration(c.durationMs / 1000)}` : ''}</span></summary>
                 {'summary' in c && c.summary ? <pre className="mt-2 max-h-60 overflow-auto rounded bg-surface-2 p-2 text-xs whitespace-pre-wrap">{c.summary}</pre> : null}</details></li>
             ))}</ul>
+          </Section>
+        )}
+        {(said.length > 0 || run.suggested.length > 0) && (
+          <Section title="Reviews">
+            <ul className="space-y-2">{said.map((v) => (
+              <li key={v.id}><details><summary className="flex cursor-pointer items-center gap-2"><span aria-hidden className="size-2 rounded-full" style={{ background: v.ok ? stateColor.ready : stateColor.paused }} /><span className="flex-1 font-medium">{roleName[v.id]}</span><span className="text-xs text-fg-3">{v.ok ? 'Approved' : 'Wants changes'}</span></summary>
+                <p className="mt-1 text-xs text-fg-3">{why.find((r) => r.id === v.id)?.why}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-fg-2">{v.feedback}</p></details></li>
+            ))}</ul>
+            {run.suggested.map((r) => <p key={r.id} className="mt-2 text-xs break-words text-fg-3">{roleName[r.id]} was suggested but not asked. {r.why}</p>)}
           </Section>
         )}
         {(run.changes.length > 0 || !!report?.edits?.length) && (
