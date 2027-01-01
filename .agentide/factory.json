@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "template": "electron",
+  "cwd": "desktop",
+  "mode": "Factory",
+  "workflow": {
+    "sessionPolicy": "hybrid",
+    "newSessionOnRoleChange": true,
+    "newSessionOnAgentChange": true,
+    "defaultView": "list",
+    "nodes": [
+      {
+        "id": "triage"
+      },
+      {
+        "id": "plan"
+      },
+      {
+        "id": "build"
+      },
+      {
+        "id": "risk"
+      },
+      {
+        "id": "verify"
+      },
+      {
+        "id": "review"
+      },
+      {
+        "id": "human"
+      },
+      {
+        "id": "ready"
+      }
+    ],
+    "edges": [
+      {
+        "from": "triage",
+        "to": "plan",
+        "when": "pass"
+      },
+      {
+        "from": "plan",
+        "to": "build",
+        "when": "pass"
+      },
+      {
+        "from": "build",
+        "to": "risk",
+        "when": "pass"
+      },
+      {
+        "from": "risk",
+        "to": "verify",
+        "when": "pass"
+      },
+      {
+        "from": "verify",
+        "to": "review",
+        "when": "review"
+      },
+      {
+        "from": "verify",
+        "to": "human",
+        "when": "high"
+      },
+      {
+        "from": "verify",
+        "to": "ready",
+        "when": "notHigh"
+      },
+      {
+        "from": "verify",
+        "to": "build",
+        "when": "repair",
+        "limit": 3
+      },
+      {
+        "from": "review",
+        "to": "human",
+        "when": "high"
+      },
+      {
+        "from": "review",
+        "to": "ready",
+        "when": "notHigh"
+      },
+      {
+        "from": "review",
+        "to": "build",
+        "when": "repair",
+        "limit": 3
+      },
+      {
+        "from": "human",
+        "to": "ready",
+        "when": "pass"
+      }
+    ]
+  },
+  "context": {
+    "prepareAtPercent": 40,
+    "handoffAtPercent": 50,
+    "handoffTargetTokens": 800,
+    "unknownUsage": "handoffAtMilestone",
+    "skillLoading": "onDemand"
+  },
+  "unmatched": "high",
+  "checks": {
+    "fmt": [
+      "npm",
+      "run",
+      "fmt:rust"
+    ],
+    "lint": [
+      "npm",
+      "run",
+      "lint:overview"
+    ],
+    "typecheck": [
+      "npm",
+      "run",
+      "typecheck:overview"
+    ],
+    "overview": [
+      "npm",
+      "run",
+      "test:overview"
+    ],
+    "clippy": [
+      "npm",
+      "run",
+      "check:rust"
+    ],
+    "unit": [
+      "npm",
+      "test"
+    ],
+    "smoke": [
+      "npm",
+      "run",
+      "smoke"
+    ]
+  },
+  "required": [
+    "fmt",
+    "lint",
+    "typecheck",
+    "overview",
+    "clippy",
+    "unit"
+  ],
+  "lines": [
+    {
+      "name": "Text and looks",
+      "risk": "low",
+      "paths": [
+        "README.md",
+        "TESTING.md",
+        "docs/**",
+        "factory-overview/README.md",
+        "desktop/renderer/*.css",
+        "factory-overview/src/styles.css",
+        "desktop/assets/**"
+      ]
+    },
+    {
+      "name": "Window",
+      "risk": "medium",
+      "paths": [
+        "desktop/renderer/*.js",
+        "desktop/renderer/*.html",
+        "factory-overview/src/**",
+        "factory-overview/index.html",
+        "factory-overview/public/**"
+      ]
+    },
+    {
+      "name": "Core",
+      "risk": "medium",
+      "paths": [
+        "desktop/src-tauri/src/assistant.rs",
+        "desktop/src-tauri/src/attachments.rs",
+        "desktop/src-tauri/src/beads.rs",
+        "desktop/src-tauri/src/evals.rs",
+        "desktop/src-tauri/src/integrations.rs",
+        "desktop/src-tauri/src/memory.rs",
+        "desktop/src-tauri/src/skills.rs",
+        "desktop/src-tauri/src/steps.json",
+        "desktop/src-tauri/src/factory/graph.rs",
+        "desktop/src-tauri/src/factory/learning.rs",
+        "desktop/src-tauri/src/factory/outcome.rs",
+        "desktop/src-tauri/src/factory/proof.rs",
+        "desktop/src-tauri/src/factory/roles.rs",
+        "desktop/src-tauri/src/factory/runs.rs",
+        "desktop/src-tauri/src/chat/board.rs",
+        "desktop/src-tauri/src/chat/context.rs",
+        "desktop/src-tauri/src/chat/inbox.rs",
+        "desktop/src-tauri/src/chat/parser.rs",
+        "desktop/src-tauri/src/chat/*.jsonl",
+        "desktop/src-tauri/src/factory/parity.json",
+        "desktop/src-tauri/starters/**",
+        "desktop/src-tauri/tests/**",
+        "desktop/scripts/**"
+      ]
+    },
+    {
+      "name": "What keeps agents in place",
+      "risk": "high",
+      "paths": [
+        "desktop/src-tauri/src/main.rs",
+        "desktop/src-tauri/src/lib.rs",
+        "desktop/src-tauri/src/store.rs",
+        "desktop/src-tauri/src/profile.rs",
+        "desktop/src-tauri/src/drive.rs",
+        "desktop/src-tauri/src/drive.js",
+        "desktop/src-tauri/src/chat/mod.rs",
+        "desktop/src-tauri/src/chat/agents.rs",
+        "desktop/src-tauri/src/chat/process.rs",
+        "desktop/src-tauri/src/factory/mod.rs",
+        "desktop/src-tauri/src/factory/config.rs",
+        "desktop/src-tauri/src/factory/edits.rs",
+        "desktop/src-tauri/src/factory/inventory.rs",
+        "desktop/src-tauri/src/factory/policy.rs",
+        "desktop/src-tauri/src/factory/run.rs",
+        "desktop/src-tauri/src/factory/verify.rs",
+        "desktop/src-tauri/src/factory/workspace.rs",
+        "desktop/src-tauri/src/factory/tests.rs"
+      ]
+    },
+    {
+      "name": "Rules and scripts",
+      "risk": "high",
+      "paths": [
+        ".agentide/**",
+        ".gitignore",
+        "desktop/package.json",
+        "desktop/package-lock.json",
+        "desktop/src-tauri/Cargo.toml",
+        "desktop/src-tauri/Cargo.lock",
+        "desktop/src-tauri/build.rs",
+        "desktop/src-tauri/tauri.conf.json",
+        "factory-overview/package.json",
+        "factory-overview/package-lock.json",
+        "factory-overview/*.ts",
+        "factory-overview/tsconfig*.json",
+        "factory-overview/.oxlintrc.json"
+      ]
+    }
+  ],
+  "fromMedium": [
+    "smoke"
+  ],
+  "review": "medium",
+  "highRequiresHuman": true,
+  "maxRepairAttempts": 3,
+  "pauseAfterSameErrorWithoutProgress": 2,
+  "timeoutSeconds": 900,
+  "taskBudget": {
+    "maxMinutes": 120,
+    "maxTokens": 300000
+  },
+  "autoMerge": false
+}
