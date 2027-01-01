@@ -1,10 +1,9 @@
-// Formatting helpers. Dates are shown in the user's time zone; times are relative to the factory clock.
-import { clockNow } from './clock'
+// Formatting helpers. Dates are shown in the user's time zone.
 
 export type DateInput = string | number | Date
 export const toMs = (d: DateInput) => (typeof d === 'number' ? d : new Date(d).getTime())
 
-export function relativeTime(d: DateInput, now = clockNow()): string {
+export function relativeTime(d: DateInput, now = Date.now()): string {
   const s = Math.round((now - toMs(d)) / 1000)
   if (s < 45) return 'just now'
   const m = Math.round(s / 60)
@@ -18,7 +17,7 @@ export function relativeTime(d: DateInput, now = clockNow()): string {
 }
 
 // Compact form for narrow rows: "5m", "3h", "2d".
-export function shortAgo(d: DateInput, now = clockNow()): string {
+export function shortAgo(d: DateInput, now = Date.now()): string {
   const m = Math.max(0, Math.round((now - toMs(d)) / 60000))
   if (m < 1) return 'now'
   if (m < 60) return `${m}m`

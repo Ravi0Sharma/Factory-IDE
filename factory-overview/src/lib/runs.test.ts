@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import type { Config, Run } from '@/api/types'
+import { canvasSize, edgePath, nodePoint, toConfig } from '@/pages/blueprint/layout'
+import { dayKey, summarize } from '@/pages/metrics/summarize'
+import { filterRuns, stations } from './stations'
+
+const now = new Date(2027, 0, 15, 12).getTime()
+const run = (r: Partial<Run>): Run => ({
+  id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', risk: null,
+  startedAt: null, updatedAt: now, readyAt: null, tokens: 0, tokenLimit: null, attempts: 0, costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+})
+
+describe('filterRuns', () => {
+  const runs = [run({ id: 'a', state: 'needs_you', stage: 'human' }), run({ id: 'b', title: 'Add search', agent: 'codex' })]
+  it('filters by state', () => expect(filterRuns(runs, 'needs_you', '').map((r) => r.id)).toEqual(['a']))
+  it('searches title, stage and agent names', () => {
+    expect(filterRuns(runs, 'all', 'SEARCH').map((r) => r.id)).toEqual(['b'])
+    expect(filterRuns(runs, 'all', 'human decision').map((r) => r.id)).toEqual(['a'])
+    expect(filterRuns(runs, 'all', 'codex cli').map((r) => r.id)).toEqual(['b'])
+  })
+})
+
+describe('summarize', () => {
+  const minute = 60_000
+  const runs = [
+    run({ state: 'ready', startedAt: now - 10 * minute, readyAt: now, costUsd: 1.5, tokens: 100, checks: [{ id: 'unit', status: 'passed', durationMs: 5 }] }),
+    run({ state: 'ready', startedAt: now - 30 * minute, readyAt: now, checks: [{ id: 'unit', status: 'failed', durationMs: 5 }] }),
+    run({ state: 'paused', agent: 'codex', updatedAt: now - 3 * 86_400_000, costUsd: 0.5 }),
+    run({ updatedAt: now - 40 * 86_400_000, costUsd: 99 }),
+  ]
+  const m = summarize(runs, 7, now)
+  it('only counts runs in the range', () => { expect(m.runs).toHaveLength(3); expect(m.cost).toBe(2); expect(m.costRuns).toBe(2) })
+  it('takes the median time and the check pass rate', () => { expect(m.timeToReady).toBe(20 * minute); expect(m.checksPassed).toBe(0.5) })
+  it('puts runs on their local day', () => {
+    expect(m.daily).toHaveLength(7)
+    expect(m.daily.at(-1)).toMatchObject({ date: dayKey(now), ready: 2, other: 0, cost: 1.5 })
+    expect(m.daily.at(-4)).toMatchObject({ ready: 0, other: 1, cost: 0.5 })
+  })
+  it('says nothing instead of zero when there is no data', () => {
+    const empty = summarize([run({})], 7, now)
+    expect([empty.cost, empty.timeToReady, empty.checksPassed]).toEqual([null, null, null])
+  })
+})
+
+describe('blueprint layout', () => {
+  const nodes = stations.map((id) => ({ id })) as Config['workflow']['nodes']
+  it('keeps the default stations apart', () => {
+    const p = nodes.map(nodePoint)
+    for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(p[i].x - p[j].x) >= 200 || Math.abs(p[i].y - p[j].y) >= 62).toBe(true)
+    expect(canvasSize(nodes).h).toBeGreaterThan(600)
+  })
+  it('stores positions factory.json accepts', () => {
+    expect(toConfig(nodePoint({ id: 'plan', x: 120, y: 64 }))).toEqual({ x: 120, y: 64 })
+    expect(toConfig({ x: -500, y: 99_999 })).toEqual({ x: 0, y: 2000 })
+  })
+  it('sends repairs around the outside', () => expect(edgePath({ x: 100, y: 300 }, { x: 100, y: 0 }, true).d).toContain('C36 331'))
+})

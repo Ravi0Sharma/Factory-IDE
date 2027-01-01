@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 
-/* Dark mode follows the .dark class on <html> (set by ThemeProvider: light, dark or system). */
+/* AgentIde is dark, so index.html sets the .dark class on <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -228,22 +228,4 @@ button:not(:disabled),
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Sidebar run titles that are too long scroll sideways on hover. */
-@keyframes marquee {
-  0%,
-  15% {
-    transform: translateX(0);
-  }
-  85%,
-  100% {
-    transform: translateX(min(0px, calc(-100% + var(--marquee-box, 150px))));
-  }
-}
-.marquee-host:hover .marquee-text {
-  width: max-content;
-  overflow: visible;
-  text-overflow: clip;
-  animation: marquee 5s linear infinite alternate;
 }

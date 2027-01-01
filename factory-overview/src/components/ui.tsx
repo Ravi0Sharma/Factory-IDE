@@ -1,21 +1,12 @@
-// Shared UI primitives. Every page uses these so the factory overview looks and behaves the same everywhere.
+// Shared UI primitives. Every page uses these so the factory overview looks the same everywhere.
 import { CircleHelp, Loader2 } from 'lucide-react'
 import { type ReactElement, type ReactNode, type CSSProperties, useEffect, useState } from 'react'
-import { Button as AriaButton, Dialog, DialogTrigger, Popover, Switch, Tooltip, TooltipTrigger, type ButtonProps } from 'react-aria-components'
+import { Button as AriaButton, Dialog, DialogTrigger, Popover, Tooltip, TooltipTrigger, type ButtonProps } from 'react-aria-components'
 import { toast } from 'sonner'
 import { cn } from '@/lib/cn'
-import { PRODUCT } from '@/data/factory'
 
 // ---------- Toasts ----------
 
-const VIEW_ONLY_TEXT = 'Changes are turned off in this factory.'
-export function viewOnlyToast() {
-  toast.custom(() => (
-    <div className="rounded-lg bg-neutral-950 px-4 py-2.5 text-sm text-white shadow-menu dark:bg-black">
-      <span className="font-semibold">View only.</span> <span className="text-white/80">{VIEW_ONLY_TEXT}</span>
-    </div>
-  ), { position: 'bottom-center', duration: 2600 })
-}
 export function errorToast(title: string, text: string) {
   toast.custom((id) => (
     <div className="flex w-[356px] items-start gap-3 rounded-lg border border-line bg-page p-3 text-sm shadow-menu">
@@ -39,10 +30,6 @@ export function Tip({ content, children, placement = 'top', delay = 400 }: { con
   )
 }
 
-export const ViewOnlyTip = () => (
-  <div className="py-0.5"><p className="font-semibold">View only</p><p className="text-white/75">{VIEW_ONLY_TEXT}</p></div>
-)
-
 // ---------- Buttons ----------
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'outline'
@@ -53,16 +40,13 @@ const variants: Record<Variant, string> = {
   ghost: 'text-fg-2 hover:bg-surface-2 hover:text-fg',
 }
 
-export function Button({ variant = 'secondary', className, children, icon, viewOnly, toastOnPress = true, ...props }: ButtonProps & { variant?: Variant; icon?: ReactNode; viewOnly?: boolean; toastOnPress?: boolean; children?: ReactNode }) {
-  const button = (
+export function Button({ variant = 'secondary', className, children, icon, ...props }: ButtonProps & { variant?: Variant; icon?: ReactNode; children?: ReactNode }) {
+  return (
     <AriaButton
       {...props}
-      aria-disabled={viewOnly || undefined}
-      onPress={viewOnly ? () => toastOnPress && viewOnlyToast() : props.onPress}
       className={cn(
         'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded px-3 text-sm font-semibold transition-colors duration-150 outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent-500',
         variants[variant],
-        viewOnly && 'cursor-not-allowed opacity-45 hover:opacity-45',
         props.isDisabled && 'opacity-45',
         typeof className === 'string' ? className : undefined,
       )}
@@ -71,44 +55,24 @@ export function Button({ variant = 'secondary', className, children, icon, viewO
       {children}
     </AriaButton>
   )
-  return viewOnly ? <Tip content={<ViewOnlyTip />}>{button}</Tip> : button
 }
 
 // Icon-only button: always has an aria-label and a black tooltip.
-export function IconButton({ label, children, className, viewOnly, tooltip = true, active, ...props }: ButtonProps & { label: string; children: ReactNode; viewOnly?: boolean; tooltip?: boolean; active?: boolean }) {
+export function IconButton({ label, children, className, tooltip = true, active, ...props }: ButtonProps & { label: string; children: ReactNode; tooltip?: boolean; active?: boolean }) {
   const button = (
     <AriaButton
       {...props}
       aria-label={label}
-      aria-disabled={viewOnly || undefined}
-      onPress={viewOnly ? viewOnlyToast : props.onPress}
       className={cn(
         'inline-grid size-8 shrink-0 place-items-center rounded text-fg-2 transition-colors duration-150 outline-none hover:bg-surface-2 hover:text-fg data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent-500',
         active && 'bg-surface-2 text-fg',
-        viewOnly && 'cursor-not-allowed opacity-45',
         typeof className === 'string' ? className : undefined,
       )}
     >
       {children}
     </AriaButton>
   )
-  if (viewOnly) return <Tip content={<ViewOnlyTip />}>{button}</Tip>
   return tooltip ? <Tip content={label}>{button}</Tip> : button
-}
-
-// Wraps any control that would change data: faded, View only tooltip, optional toast on click.
-export function ViewOnly({ children, toastOnClick = false, className }: { children: ReactNode; toastOnClick?: boolean; className?: string }) {
-  return (
-    <Tip content={<ViewOnlyTip />}>
-      <AriaButton
-        aria-disabled
-        onPress={() => toastOnClick && viewOnlyToast()}
-        className={cn('cursor-not-allowed opacity-50 outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent-500', className)}
-      >
-        <span className="pointer-events-none contents">{children}</span>
-      </AriaButton>
-    </Tip>
-  )
 }
 
 // ---------- Small building blocks ----------
@@ -150,27 +114,6 @@ export function Spinner({ className }: { className?: string }) {
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-line bg-surface px-1 text-3xs text-fg-2">{children}</kbd>
-}
-
-export function Avatar({ name, color = '#737373', size = 20, className }: { name: string; color?: string; size?: number; className?: string }) {
-  return (
-    <span aria-label={name} title={name} style={{ width: size, height: size, background: color, fontSize: Math.max(9, size * 0.45) }}
-      className={cn('inline-grid shrink-0 place-items-center rounded-full font-semibold text-white', className)}>
-      {name.charAt(0).toUpperCase()}
-    </span>
-  )
-}
-
-// Read-only switch. Pass viewOnly (default) to fade it and show the View only tooltip.
-export function Toggle({ checked, onChange, label, viewOnly = true }: { checked: boolean; onChange?: (v: boolean) => void; label: string; viewOnly?: boolean }) {
-  const sw = (
-    <Switch isSelected={checked} onChange={viewOnly ? () => viewOnlyToast() : onChange} aria-label={label} className={cn('group inline-flex items-center outline-none', viewOnly && 'cursor-not-allowed opacity-60')}>
-      <span className="flex h-5 w-9 items-center rounded-full bg-surface-3 p-0.5 transition-colors duration-150 group-data-[selected]:bg-primary group-data-[focus-visible]:ring-2 group-data-[focus-visible]:ring-accent-500">
-        <span className="size-4 rounded-full bg-white shadow transition-transform duration-150 group-data-[selected]:translate-x-4 dark:group-data-[selected]:bg-black" />
-      </span>
-    </Switch>
-  )
-  return viewOnly ? <Tip content={<ViewOnlyTip />}>{sw}</Tip> : sw
 }
 
 // Question mark next to a metric or field: opens a short explanation (title + one to three sentences).
@@ -216,15 +159,6 @@ export function RunningPixels({ className }: { className?: string }) {
       {cells.map(([x, y], i) => (
         <rect key={i} x={x + 1} y={y} width={3} height={3} fill="var(--pixel)" style={{ animation: `pixel 2s steps(4) ${i * 0.37}s infinite`, filter: 'brightness(0.7)' }} />
       ))}
-    </svg>
-  )
-}
-
-export function Logo({ className, faded }: { className?: string; faded?: boolean }) {
-  return (
-    <svg aria-label={PRODUCT} viewBox="0 0 32 32" className={cn('size-6', faded && 'opacity-25', className)}>
-      <rect width="32" height="32" rx="8" className="fill-fg" />
-      <path d="M9 22 16 8l7 14h-4.2L16 16.2 13.2 22z" fill="#ffb547" />
     </svg>
   )
 }
