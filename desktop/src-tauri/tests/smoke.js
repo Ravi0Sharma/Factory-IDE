@@ -8,7 +8,7 @@ window.addEventListener('load', async () => {
       check(!row?.error, method + ' ' + row?.error);
       return row;
     };
-    check(Object.keys(api).length === 49, 'Missing API methods');
+    check(Object.keys(api).length === 51, 'Missing API methods');
     const [project] = await call('listProjects');
     const p = project.path;
     check(project.name === 'Demo åäö', 'Unexpected profile');
@@ -28,6 +28,7 @@ window.addEventListener('load', async () => {
     check((await call('lake', p, 'list')).items.length === 1, 'Memory');
     await call('deleteChat', p, chat.id);
     check((await call('listChats', p)).length === 0, 'Delete');
+    check((await call('listReplies', p)).replies.length === 0, 'Replies without any chats');
     const waitFor = async (label, condition, tries = 120) => {
       for (let i = 0; i < tries; i++) {
         const node = condition();

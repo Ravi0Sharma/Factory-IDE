@@ -341,7 +341,7 @@ impl Store {
         ensure!(valid_id(id), "Invalid chat id.");
         Ok(self.chat_dir(p).join(format!("{id}.json")))
     }
-    pub fn list_chats(&self, p: &str) -> Result<Vec<Value>> {
+    pub fn chats(&self, p: &str) -> Result<Vec<Value>> {
         let mut result = Vec::new();
         let dir = self.chat_dir(p);
         if !dir.try_exists()? {
@@ -359,30 +359,60 @@ impl Store {
             else {
                 continue;
             };
-            if let Some(chat) = self.get_chat(p, id)? {
-                let mut summary = json!({});
-                for k in [
-                    "id",
-                    "title",
-                    "agent",
-                    "stepId",
-                    "beadId",
-                    "createdAt",
-                    "updatedAt",
-                ] {
-                    summary[k] = chat[k].clone();
-                }
-                if chat["buildRequested"] == true {
-                    summary["buildRequested"] = json!(true);
-                }
-                if chat["costUsd"].is_number() {
-                    summary["costUsd"] = chat["costUsd"].clone();
-                }
-                result.push(summary);
-            }
+            result.extend(self.get_chat(p, id)?);
         }
         result.sort_by(|a, b| b["updatedAt"].as_str().cmp(&a["updatedAt"].as_str()));
         Ok(result)
+    }
+    pub fn list_chats(&self, p: &str) -> Result<Vec<Value>> {
+        let summarize = |chat: Value| {
+            let mut summary = json!({});
+            for k in [
+                "id",
+                "title",
+                "agent",
+                "stepId",
+                "beadId",
+                "createdAt",
+                "updatedAt",
+            ] {
+                summary[k] = chat[k].clone();
+            }
+            if chat["buildRequested"] == true {
+                summary["buildRequested"] = json!(true);
+            }
+            if chat["costUsd"].is_number() {
+                summary["costUsd"] = chat["costUsd"].clone();
+            }
+            summary
+        };
+        Ok(self.chats(p)?.into_iter().map(summarize).collect())
+    }
+    fn seen_file(&self, p: &str) -> PathBuf {
+        self.dir.join("seen").join(format!("{}.json", key(p)))
+    }
+    // The last message read in each chat. Kept apart from the chats, which a running agent rewrites.
+    pub fn seen(&self, p: &str) -> Result<Value> {
+        let _guard = self.writes.lock();
+        self.seen_locked(p)
+    }
+    fn seen_locked(&self, p: &str) -> Result<Value> {
+        if let Some(seen) = read_json(&self.seen_file(p))? {
+            return Ok(seen);
+        }
+        // Everything said before the inbox existed counts as read.
+        let seen = json!({"since":now(),"chats":{}});
+        write_json(&self.seen_file(p), &seen)?;
+        Ok(seen)
+    }
+    pub fn mark_seen(&self, p: &str, id: &str, message: &Value, closed: bool) -> Result<()> {
+        let _guard = self.writes.lock();
+        let mut seen = self.seen_locked(p)?;
+        ensure!(seen["chats"].is_object(), "Invalid read state.");
+        let old = &seen["chats"][id];
+        let closed = closed || (old["message"] == *message && old["closed"] == true);
+        seen["chats"][id] = json!({"message":message,"closed":closed});
+        write_json(&self.seen_file(p), &seen)
     }
     pub fn get_chat(&self, p: &str, id: &str) -> Result<Option<Value>> {
         let Some(mut v) = read_json(&self.chat_file(p, id)?)? else {

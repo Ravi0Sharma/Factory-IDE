@@ -1,5 +1,5 @@
 use super::{
-    Reservation, board, context, message,
+    Reservation, board, context, inbox, message,
     parser::{self, Action},
     string, values,
 };
@@ -370,6 +370,7 @@ pub fn run(
     }
     if !stopped && !stream.failed && code == Some(0) {
         let core = &reservation.core;
+        inbox::complete(&mut stream.chat);
         let result = (|| {
             if let Some(prepared) = prepared {
                 board::complete(core, project, &mut stream.chat, prepared)?;
@@ -503,6 +504,30 @@ printf '%s' '{"type":"result","subtype":"success","total_cost_usd":0.0123}'
                 .collect::<Vec<_>>(),
             ["start", "message", "message"]
         );
+    }
+
+    #[test]
+    fn a_question_at_the_end_of_a_turn_waits_in_the_inbox() {
+        let (_dir, project, reservation, _capture, chat, turn) = fixture();
+        let p = project.to_str().unwrap();
+        let core = reservation.core.clone();
+        assert_eq!(
+            inbox::list(&core, p).unwrap()["replies"],
+            json!([]),
+            "a running chat has nothing to read"
+        );
+        thread::sleep(Duration::from_millis(3));
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", r#"
+printf '%s\n' '{"type":"assistant","message":{"content":"Two ways.\n[[ask]]\nWhich?\n- A\n- B\n[[/ask]]"}}' '{"type":"result","subtype":"success"}'
+"#]);
+        let done = run(&reservation, p, chat, turn, None, cmd, "".into());
+        assert_eq!(done["ok"], true, "{done}");
+        drop(reservation);
+        let reply = inbox::list(&core, p).unwrap()["replies"][0].clone();
+        assert_eq!(reply["question"], "Which?");
+        assert_eq!(reply["options"], json!(["A", "B"]));
+        assert_eq!(reply["text"], "Two ways.");
     }
 
     #[test]

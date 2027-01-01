@@ -1,11 +1,13 @@
 mod agents;
 mod board;
 mod context;
+mod inbox;
 mod parser;
 mod process;
 
 pub use agents::{binary, command, list_agents, valid_effort, valid_model};
 pub use board::TRIAGE_NOTE;
+pub use inbox::NOTE as REPLY_NOTE;
 
 use crate::{Core, factory, store};
 use anyhow::{Result, bail};
@@ -316,6 +318,14 @@ pub fn dispatch(core: &Arc<Core>, project: &str, method: &str, args: &[Value]) -
         }
         "handoffChat" => handoff(core, project, id, args.get(1)),
         "decideBuild" => board::decide(core, project, id, args.get(1) == Some(&Value::Bool(true))),
+        "listReplies" => inbox::list(core, project),
+        "readReply" => inbox::read(
+            core,
+            project,
+            id,
+            args.get(1).unwrap_or(&Value::Null),
+            args.get(2) == Some(&Value::Bool(true)),
+        ),
         _ => bail!("Unknown chat method."),
     }
 }

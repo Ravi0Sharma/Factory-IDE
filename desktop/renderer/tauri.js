@@ -8,7 +8,7 @@
     'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns',
     'chooseFolder', 'listProjects', 'removeProject', 'getSettings', 'saveSettings',
     'listAgents', 'integrations', 'chooseVault', 'openMemory', 'saveMemory', 'autoMemory', 'installHook',
-    'listChats', 'createChat', 'getChat', 'renameChat', 'deleteChat', 'sendMessage', 'stopChat',
+    'listChats', 'createChat', 'getChat', 'renameChat', 'deleteChat', 'sendMessage', 'stopChat', 'listReplies', 'readReply',
     'listSteps', 'saveStep', 'deleteStep',
     'listSkills', 'setSkillEnabled', 'uploadSkills', 'deleteSkill',
     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild',

@@ -224,6 +224,7 @@ impl Core {
                 }
                 return chat::dispatch(self, p, method, args);
             }
+            "listReplies" | "readReply" => return chat::dispatch(self, p, method, args),
             "listSteps" => return Ok(json!(self.store.list_steps(p)?)),
             "saveStep" => return self.store.save_step(p, first),
             "deleteStep" => self.store.delete_step(p, id()?)?,

@@ -75,6 +75,9 @@ pub fn decide(core: &Arc<Core>, project: &str, chat_id: &str, approved: bool) ->
     }
     chat["buildRequested"] = json!(false);
     core.store.save_running_chat(project, &mut chat)?;
+    if let Some(last) = values(&chat["messages"]).last() {
+        core.store.mark_seen(project, chat_id, &last["id"], true)?;
+    }
     Ok(json!({"chatId": if approved { chat["buildChatId"].clone() } else {Value::Null} }))
 }
 
