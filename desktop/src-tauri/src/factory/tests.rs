@@ -232,6 +232,90 @@ fn validate_all_edits_before_writes_and_graph_is_advisory() {
         json!([{"from":"tests/example.test.js","to":"src/base.js"}])
     );
 }
+#[test]
+fn graph_follows_rust_and_python_imports() {
+    let p = project();
+    let root = p.path();
+    file(root, "app/Cargo.toml", "[package]\nname = \"my-app\"");
+    file(root, "app/src/lib.rs", "pub mod store;\nmod chat;");
+    file(root, "app/src/store.rs", "pub fn read() {}");
+    file(
+        root,
+        "app/src/chat/mod.rs",
+        "mod parser;\nuse crate::{array, store::{read, write}};",
+    );
+    file(
+        root,
+        "app/src/chat/parser.rs",
+        "use super::*;\nfn f() { crate::store::read(); std::fs::read(); }",
+    );
+    file(root, "app/tests/flow.rs", "use my_app::{Core, store};");
+    file(root, "app/src/other.rs", "use std::store;");
+    file(root, "py/pkg/__init__.py", "");
+    file(root, "py/pkg/base.py", "");
+    file(
+        root,
+        "py/pkg/user.py",
+        "from . import base\nfrom .base import (\n    one,\n    two,\n)",
+    );
+    file(
+        root,
+        "tests/test_base.py",
+        "import os, pkg.missing\nfrom py.pkg.base import one  # why",
+    );
+    let snapshot = inventory::scan(root);
+    let links = |changed: &str| {
+        let graph = graph::neighbors(root, &snapshot, &json!([changed]));
+        assert_eq!(graph["partial"], false);
+        let edges = arr(&graph["edges"])
+            .iter()
+            .map(|e| format!("{} > {}", s(&e["from"]), s(&e["to"])))
+            .collect::<Vec<_>>();
+        (edges, graph["tests"].clone())
+    };
+    let (edges, tests) = links("app/src/store.rs");
+    assert_eq!(
+        edges,
+        [
+            "app/src/chat/mod.rs > app/src/store.rs",
+            "app/src/chat/parser.rs > app/src/store.rs",
+            "app/src/lib.rs > app/src/store.rs",
+            "app/tests/flow.rs > app/src/store.rs",
+        ]
+    );
+    assert_eq!(tests, json!(["app/tests/flow.rs"]));
+    assert_eq!(
+        links("app/src/chat/mod.rs").0,
+        [
+            "app/src/chat/mod.rs > app/src/chat/parser.rs",
+            "app/src/chat/mod.rs > app/src/lib.rs",
+            "app/src/chat/mod.rs > app/src/store.rs",
+            "app/src/chat/parser.rs > app/src/chat/mod.rs",
+            "app/src/lib.rs > app/src/chat/mod.rs",
+        ]
+    );
+    let (edges, tests) = links("py/pkg/base.py");
+    assert_eq!(
+        edges,
+        [
+            "py/pkg/user.py > py/pkg/base.py",
+            "tests/test_base.py > py/pkg/base.py"
+        ]
+    );
+    assert_eq!(tests, json!(["tests/test_base.py"]));
+    file(root, "web/src/lib/format.ts", "");
+    file(
+        root,
+        "web/src/pages/Home.tsx",
+        "import { f } from '@/lib/format'",
+    );
+    let snapshot = inventory::scan(root);
+    let graph = graph::neighbors(root, &snapshot, &json!(["web/src/lib/format.ts"]));
+    assert_eq!(
+        graph["edges"],
+        json!([{"from":"web/src/pages/Home.tsx","to":"web/src/lib/format.ts"}])
+    );
+}
 fn prepared(p: &Path, mode: &str, risk: &str, criteria: Value) -> (Value, Value, Value) {
     let mut c = config(p);
     c["mode"] = json!(mode);
