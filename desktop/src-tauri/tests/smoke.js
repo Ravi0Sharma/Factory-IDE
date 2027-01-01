@@ -71,6 +71,7 @@ window.addEventListener('load', async () => {
       const card = await waitFor('Task card', () => document.querySelector('[data-column=intake] .task-card'), 300);
       const beadId = card.dataset.beadId;
       const linked = await call('createChat', p, { beadId, stepId: 'triage', title: 'Smoke run' });
+      window.agentIdeHost.settingsChanged(); // the chat was made behind the window's back
       const { runs } = await call('listRuns', p);
       check(runs.length === 1 && runs[0].beadId === beadId && runs[0].chats[0].id === linked.id && !runs[0].managed, 'A chat on a task is not a run');
       nav('runs');
