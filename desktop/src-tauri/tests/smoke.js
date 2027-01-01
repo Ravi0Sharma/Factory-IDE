@@ -8,7 +8,7 @@ window.addEventListener('load', async () => {
       check(!row?.error, method + ' ' + row?.error);
       return row;
     };
-    check(Object.keys(api).length === 48, 'Missing API methods');
+    check(Object.keys(api).length === 49, 'Missing API methods');
     const [project] = await call('listProjects');
     const p = project.path;
     check(project.name === 'Demo åäö', 'Unexpected profile');
@@ -36,32 +36,63 @@ window.addEventListener('load', async () => {
       }
       throw new Error(label + ' ' + document.querySelector('#toast').innerText);
     };
-    const clickText = async (selector, label) => {
-      const button = await waitFor(label, () =>
-        Array.from(document.querySelectorAll(selector)).find(b => b.textContent === label && !b.disabled));
-      button.click();
-    };
-    document.querySelector('#board-factory').click();
-    await clickText('.fx-body button', 'Edit graph');
-    await waitFor('Eight stations', () => document.querySelectorAll('.fx-node').length === 8);
-    await clickText('.fx-dialog button', 'Back to list');
-    await clickText('.fx-body button', 'Simulate');
-    await waitFor('Style risk', () => document.querySelector('.fx-risk[data-risk=low]'));
-    check(!(await call('getFactory', p)).active, 'Simulation activated Factory');
-    const klarna = await window.__TAURI__.core.invoke('overview', { method: 'runs.filter', args: { search: 'klarna' } });
-    check(klarna.length === 1 && klarna[0].title === 'Add Klarna as a payment method', 'Factory overview run query');
-    document.querySelector('#toggle-factory').click();
-    const frame = await waitFor('Factory overview frame', () => document.querySelector('#factory-view iframe'));
-    check(!document.querySelector('#factory-view').hidden && document.querySelector('#chat-view').hidden, 'Factory overview is not the workspace view');
-    const frameText = () => frame.contentDocument?.body?.innerText || '';
-    const overview = await waitFor('Factory overview data', () => {
-      const text = frameText();
-      return text.includes('Blueprint') && text.includes('AgentIde') && text;
-    }, 600).catch(error => { throw new Error(error.message + ' | frame: ' + frameText().slice(0, 300)); });
-    check(!/acme/i.test(overview), 'Factory overview still shows Acme');
-    check(document.querySelector('#title-project')?.textContent === project.name, 'Factory overview replaced the window');
-    document.querySelector('#toggle-factory').click();
-    check(document.querySelector('#factory-view').hidden && !document.querySelector('#chat-view').hidden, 'Factory overview did not close');
+    const shown = () => ['chat', 'board', 'page', 'settings'].filter(name => !document.querySelector(`#${name}-view`).hidden).join();
+    const nav = name => document.querySelector(`[data-nav=${name}]`).click();
+    const active = name => document.querySelector(`[data-nav=${name}]`).classList.contains('active');
+    const page = () => document.querySelector('#page-view iframe')?.contentDocument;
+    const text = label => waitFor(`Page text "${label}" in: ${(page()?.body?.innerText || '').slice(0, 300)}`, () => page()?.body?.innerText.includes(label), 300);
+    const press = async label => (await waitFor('Page button ' + label, () =>
+      [...page().querySelectorAll('button, [role=radio], a')].find(b => b.innerText.trim() === label && !b.disabled))).click();
+
+    check(shown() === 'page' && active('home'), 'A project should open on Home, not ' + shown());
+    await text('No runs yet');
+    nav('runs');
+    await waitFor('Runs page', () => page().location.hash === '#/runs' && active('runs'));
+    nav('metrics');
+    await waitFor('Metrics page', () => page().location.hash === '#/metrics' && active('metrics'));
+    nav('factory');
+    await waitFor('Eight stations', () => page().querySelectorAll('[data-interactive]').length === 8);
+    await press('Approve');
+    await press('Try');
+    await waitFor('Low risk', () => page().querySelector('[data-risk=low]'));
+    check(!(await call('getFactory', p)).active, 'Trying the rules approved them');
+    check(!(await call('listRuns', p)).runs.length, 'Runs without any work');
+
+    nav('board');
+    check(shown() === 'board' && active('board'), 'Board did not open');
+    await waitFor('Seven stages', () => document.querySelectorAll('.board-column').length === 7);
+    if ((await call('beadsStatus', p)).cli) {
+      document.querySelector('#board-init').click();
+      await waitFor('Tasks enabled', () => !document.querySelector('#add-task').disabled, 300);
+      window.agentIdeHost.newTask();
+      const form = await waitFor('New task form', () => document.querySelector('#task-dialog[open] form'));
+      form.querySelector('input').value = 'Smoke task';
+      form.requestSubmit();
+      const card = await waitFor('Task card', () => document.querySelector('[data-column=intake] .task-card'), 300);
+      const beadId = card.dataset.beadId;
+      const linked = await call('createChat', p, { beadId, stepId: 'triage', title: 'Smoke run' });
+      const { runs } = await call('listRuns', p);
+      check(runs.length === 1 && runs[0].beadId === beadId && runs[0].chats[0].id === linked.id && !runs[0].managed, 'A chat on a task is not a run');
+      nav('runs');
+      await text('Smoke task');
+      [...page().querySelectorAll('li button')].find(row => row.innerText.includes('Smoke task')).click();
+      await waitFor('Run page', () => page().location.hash.startsWith('#/runs/bead-') && active('runs'));
+      await press('Open chat');
+      await waitFor('Run chat', () => shown() === 'chat' && document.querySelector('#chat-title').textContent === 'Smoke run');
+      await waitFor('Run in the chat context', () => document.querySelector('#run-panel .run-state'));
+    }
+    nav('settings');
+    check(shown() === 'settings', 'Settings did not open');
+    for (const section of ['general', 'agents', 'skills', 'memory', 'tasks', 'shell']) {
+      document.querySelector(`[data-section=${section}]`).click();
+      check(!document.querySelector(`[data-settings=${section}]`).hidden, 'Settings section ' + section);
+    }
+    document.querySelector('#new-chat').click();
+    check(shown() === 'chat', 'New chat did not open');
+    await waitFor('Chat context', () => document.querySelectorAll('#run-panel .context-section').length >= 3);
+    window.agentIdeHost.askAbout('About this: ');
+    check(document.querySelector('#composer-input').value === 'About this: ', 'Ask about did not fill the message box');
+    check(document.querySelector('#title-project')?.textContent === project.name, 'A page replaced the window');
     await finish(null);
   } catch (error) {
     await finish(String(error) + '\n' + error.stack);
