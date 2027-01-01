@@ -9,6 +9,7 @@
     'chooseFolder', 'listProjects', 'removeProject', 'getSettings', 'saveSettings',
     'listAgents', 'integrations', 'chooseVault', 'openMemory', 'saveMemory', 'autoMemory', 'installHook',
     'listChats', 'createChat', 'getChat', 'renameChat', 'deleteChat', 'sendMessage', 'stopChat', 'listReplies', 'readReply',
+    'assistant', 'decideTask',
     'listSteps', 'saveStep', 'deleteStep',
     'listSkills', 'setSkillEnabled', 'uploadSkills', 'starterSkills', 'buildGraph', 'codeGraph', 'deleteSkill',
     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild',
