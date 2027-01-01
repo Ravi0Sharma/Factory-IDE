@@ -2,7 +2,7 @@ import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { call, host, onChange } from './host'
 import { errorToast } from '@/components/ui'
-import type { CodeGraph, Config, Factory, Reply, Report, Run, RunAsk, RunList, Skill, Step } from './types'
+import type { CodeGraph, Config, Factory, Reply, Report, RoleId, Run, RunAsk, RunList, Skill, Step } from './types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
 onChange(() => void queryClient.invalidateQueries())
@@ -49,6 +49,16 @@ export function useAnswer() {
       return call('factoryAction', project!, ask.chatId, yes ? run.stage : 'reject', { version, feedback })
     },
     onError: (error) => errorToast('Your answer did not go through', error.message),
+    onSettled: changed,
+  })
+}
+
+// Sends the change to one more role before the decision. The same card comes back with what it said.
+export function useAskRole() {
+  const project = useProject()
+  return useMutation({
+    mutationFn: ({ ask, role, version }: { ask: RunAsk; role: RoleId; version?: string | null }) => call('factoryAction', project!, ask.chatId, 'role', { version, role }),
+    onError: (error) => errorToast('The review did not start', error.message),
     onSettled: changed,
   })
 }

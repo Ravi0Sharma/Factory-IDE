@@ -1,5 +1,5 @@
 import type { AskKind, Reply, Report, Run } from '@/api/types'
-import { stationName } from './stations'
+import { roleName, stationName } from './stations'
 
 type Question = { title: string; yes: string | null; no: string | null; feedback: boolean }
 
@@ -29,14 +29,20 @@ export function inbox(runs: Run[], replies: Reply[], later: string[]): Item[] {
   return [...items.filter((i) => rank(i) < 0), ...items.filter((i) => rank(i) >= 0).sort((a, b) => rank(a) - rank(b))]
 }
 
+// What each role said about the change. Reviews from before roles existed have one reviewer.
+export const verdicts = (report?: Report | null) => {
+  const review = report?.run?.review
+  return review ? review.roles ?? [{ id: 'reviewer' as const, ok: review.ok, feedback: review.feedback }] : []
+}
+
 // The evidence worth a glance before answering. Logs and diffs stay on the run page.
 export function evidence(run: Run, report?: Report | null): [string, string][] {
   const passed = run.checks.filter((c) => c.status === 'passed').length
-  const review = report?.run?.review
+  const said = verdicts(report).map((v) => [roleName[v.id], v.ok ? 'Approved' : 'Wants changes'] as [string, string])
   return [
     ...(run.risk ? [['Risk', run.risk[0].toUpperCase() + run.risk.slice(1)] as [string, string]] : []),
     ...(run.changes.length ? [['Changed', `${run.changes.length} file${run.changes.length === 1 ? '' : 's'}`] as [string, string]] : []),
     ...(run.checks.length ? [['Checks', `${passed} of ${run.checks.length} passed`] as [string, string]] : []),
-    ...(run.ask?.kind === 'change' ? [['Reviewer', review ? (review.ok ? 'Approved' : 'Wants changes') : 'Not required'] as [string, string]] : []),
+    ...(run.ask?.kind === 'change' ? (said.length ? said : [['Reviewer', 'Not required'] as [string, string]]) : []),
   ]
 }

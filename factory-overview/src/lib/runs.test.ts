@@ -9,7 +9,7 @@ import { filterRuns, stations } from './stations'
 const now = new Date(2027, 0, 15, 12).getTime()
 const run = (r: Partial<Run>): Run => ({
   id: 'bead-1', chatId: 'c', beadId: '1', title: 'Fix login', goal: '', agent: 'claude', managed: true, stage: 'build', state: 'open', reason: '', ask: null, risk: null,
-  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, attempts: 0, costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
+  startedAt: null, updatedAt: now, readyAt: null, activeMs: 0, minuteLimit: null, tokens: 0, tokenLimit: null, reviewTokens: 0, reviewTokenLimit: null, attempts: 0, suggested: [], reviews: [], costUsd: null, checks: [], history: [], changes: [], chats: [], ...r,
 })
 
 describe('filterRuns', () => {
@@ -45,6 +45,8 @@ describe('decisions', () => {
     const facts = (review?: { ok: boolean; feedback: string }) => Object.fromEntries(evidence({ ...waiting('a'), risk: 'high', changes: ['x'], checks: [{ id: 'unit', status: 'passed', durationMs: 1 }] }, { busy: false, run: { review } } as never))
     expect(facts()).toEqual({ Risk: 'High', Changed: '1 file', Checks: '1 of 1 passed', Reviewer: 'Not required' })
     expect(facts({ ok: true, feedback: '' }).Reviewer).toBe('Approved')
+    const roles = [{ id: 'reviewer', ok: true, feedback: '' }, { id: 'security', ok: false, feedback: 'Token in the log' }]
+    expect(facts({ ok: false, feedback: '', roles } as never)).toMatchObject({ Reviewer: 'Approved', Security: 'Wants changes' })
   })
 })
 

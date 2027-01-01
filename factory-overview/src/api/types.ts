@@ -8,6 +8,10 @@ export type AgentId = 'claude' | 'codex' | 'gemini'
 export type AskKind = 'change' | 'risk' | 'step' | 'build' | 'contract' | 'interrupted'
 export type RunAsk = { kind: AskKind; chatId: string }
 
+// Who reviews a change (desktop/src-tauri/src/factory/roles.rs).
+export type RoleId = 'reviewer' | 'security' | 'tests'
+export type Role = { id: RoleId; why: string }
+
 export type RunChat = { id: string; title: string; agent: string; stepId: string | null; running: boolean }
 export type Run = {
   id: string
@@ -29,7 +33,11 @@ export type Run = {
   minuteLimit: number | null
   tokens: number
   tokenLimit: number | null
+  reviewTokens: number // reviews have their own budget
+  reviewTokenLimit: number | null
   attempts: number
+  suggested: Role[] // roles that fit the change but were not asked
+  reviews: { id: RoleId; ok: boolean; tokens: number | null; costUsd: number | null }[] // every review so far, oldest first
   costUsd: number | null
   checks: { id: string; status: string; durationMs: number }[]
   history: { at: number; station: string }[]
@@ -66,9 +74,9 @@ export type Report = {
     contract: { goal: string; scope: string[]; protected: string[]; done_when: Criterion[] }
     attempts: number
     limits: { minutes: number; tokens: number; attempts: number }
-    assessment?: { reasons?: string[]; lines?: string[] } | null
+    assessment?: { reasons?: string[]; lines?: string[]; roles?: Role[] } | null
     results: { id: string; status: string; exitCode: number | null; summary?: string; durationMs?: number; command?: string[] }[]
-    review?: { ok: boolean; feedback: string } | null
+    review?: { ok: boolean; feedback: string; roles?: { id: RoleId; ok: boolean; feedback: string }[] } | null
   }
   edits?: { file: string; original: string | null; value: string }[]
 }
@@ -90,7 +98,7 @@ export type Config = {
   fromMedium: string[]
   timeoutSeconds: number
   maxRepairAttempts: number
-  taskBudget: { maxMinutes: number; maxTokens: number }
+  taskBudget: { maxMinutes: number; maxTokens: number; maxReviewTokens?: number }
   [key: string]: unknown
 }
 export type Factory = { config: Config; templates: Record<string, Config>; active: boolean }

@@ -1,11 +1,12 @@
-// One decision: the question, the evidence worth a glance, and yes, no or later. Answers by button or by Y, N and L.
+// One decision: the question, the evidence worth a glance, and yes, no or later. Answers by button or by Y, N and L. A asks a suggested role to look first.
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { host } from '@/api/host'
-import { useAnswer, useReport } from '@/api/hooks'
+import { useAnswer, useAskRole, useReport } from '@/api/hooks'
 import type { Run, RunAsk } from '@/api/types'
-import { evidence, question } from '@/lib/decisions'
+import { evidence, question, verdicts } from '@/lib/decisions'
 import { useAnswerKeys } from '@/lib/keys'
+import { roleName } from '@/lib/stations'
 import { AnswerBox } from './answer'
 import { Button, Card, Kbd } from './ui'
 
@@ -21,12 +22,14 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
   const q = question(run, ask.kind)
   const report = useReport(run.managed ? run.chatId : null)
   const answer = useAnswer()
+  const askRole = useAskRole()
   const [feedback, setFeedback] = useState<string | null>(null)
   const version = report.data?.run?.version
-  const review = report.data?.run?.review
+  const said = verdicts(report.data)
+  const suggested = ask.kind === 'change' ? run.suggested : []
   const needsVersion = ask.kind === 'change' || ask.kind === 'risk'
   const waiting = busy && run.managed
-  const blocked = waiting || answer.isPending || (needsVersion && !version)
+  const blocked = waiting || answer.isPending || askRole.isPending || (needsVersion && !version)
 
   const yes = () => {
     if (!q.yes) host().openChat(ask.chatId)
@@ -41,7 +44,11 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
     if (feedback?.trim() && !blocked) answer.mutate({ run, ask, yes: false, version, feedback: feedback.trim() })
   }
 
-  useAnswerKeys({ y: yes, n: no, l: onLater })
+  const look = (role = suggested[0]) => {
+    if (role && !blocked) askRole.mutate({ ask, role: role.id, version })
+  }
+
+  useAnswerKeys({ y: yes, n: no, l: onLater, a: suggested.length ? () => look() : undefined })
 
   return (
     <Card className="p-5">
@@ -54,8 +61,18 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
           {evidence(run, report.data).map(([k, v]) => <div key={k}><dt className="text-xs text-fg-3">{k}</dt><dd className="font-medium">{v}</dd></div>)}
         </dl>
       )}
-      {ask.kind === 'change' && review?.feedback && (
-        <details className="mt-3 text-sm"><summary className="cursor-pointer text-fg-3">What the reviewer said</summary><p className="mt-1 whitespace-pre-wrap break-words text-fg-2">{review.feedback}</p></details>
+      {ask.kind === 'change' && said.map((v) => v.feedback && (
+        <details key={v.id} className="mt-3 text-sm"><summary className="cursor-pointer text-fg-3">{roleName[v.id]} said</summary><p className="mt-1 whitespace-pre-wrap break-words text-fg-2">{v.feedback}</p></details>
+      ))}
+      {suggested.length > 0 && feedback === null && (
+        <ul className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
+          {suggested.map((role, i) => (
+            <li key={role.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="min-w-0 flex-1 break-words text-fg-2">{role.why}</span>
+              <Button isDisabled={blocked} onPress={() => look(role)}>Ask {roleName[role.id]} first {i === 0 && <Kbd>A</Kbd>}</Button>
+            </li>
+          ))}
+        </ul>
       )}
       {feedback !== null && (
         <AnswerBox label="What should change?" maxLength={1000} value={feedback} onChange={setFeedback} onSend={send} onCancel={() => setFeedback(null)} />
