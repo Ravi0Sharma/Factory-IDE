@@ -4,7 +4,7 @@
 //! for the factory overview's browser dev server and tests.
 //!
 //! The dataset is a JSON object keyed by the factory overview's data modules (`factory`, `runs`, `metrics`, …).
-use anyhow::{Result, bail};
+use anyhow::Result;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -19,6 +19,7 @@ mod improvements;
 mod inbox;
 mod metrics;
 mod people;
+pub mod query;
 pub mod rng;
 mod run_extras;
 mod run_logs;
@@ -51,10 +52,10 @@ pub fn dataset() -> &'static Value {
     })
 }
 
-/// Requests from the factory overview. Read-only and project independent.
-pub fn dispatch(method: &str) -> Result<Value> {
+/// Requests from the factory overview: the dataset or a query about it. Read-only and project independent.
+pub fn dispatch(method: &str, args: &Value) -> Result<Value> {
     match method {
         "dataset" => Ok(dataset().clone()),
-        _ => bail!("Unknown factory overview request."),
+        _ => query::query(method, args),
     }
 }
