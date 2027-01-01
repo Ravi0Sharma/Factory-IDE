@@ -48,6 +48,8 @@ window.addEventListener('load', async () => {
     await clickText('.fx-body button', 'Simulate');
     await waitFor('Style risk', () => document.querySelector('.fx-risk[data-risk=low]'));
     check(!(await call('getFactory', p)).active, 'Simulation activated Factory');
+    const klarna = await window.__TAURI__.core.invoke('overview', { method: 'runs.filter', args: { search: 'klarna' } });
+    check(klarna.length === 1 && klarna[0].title === 'Add Klarna as a payment method', 'Factory overview run query');
     document.querySelector('#toggle-factory').click();
     const frame = await waitFor('Factory overview frame', () => document.querySelector('#factory-view iframe'));
     check(!document.querySelector('#factory-view').hidden && document.querySelector('#chat-view').hidden, 'Factory overview is not the workspace view');
