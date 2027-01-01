@@ -69,11 +69,15 @@ fn navigable(url: &tauri::Url) -> bool {
     local(url) || overview_page(url)
 }
 #[tauri::command]
-fn overview(window: tauri::WebviewWindow, method: String) -> Result<Value, String> {
+fn overview(
+    window: tauri::WebviewWindow,
+    method: String,
+    args: Option<Value>,
+) -> Result<Value, String> {
     if window.label() != "main" || !window.url().is_ok_and(|url| navigable(&url)) {
         return Err("Request denied.".into());
     }
-    agentide::overview::dispatch(&method).map_err(|e| e.to_string())
+    agentide::overview::dispatch(&method, &args.unwrap_or_default()).map_err(|e| e.to_string())
 }
 #[tauri::command]
 async fn ide(
