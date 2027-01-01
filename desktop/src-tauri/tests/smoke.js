@@ -1,5 +1,7 @@
 window.addEventListener('load', async () => {
   const finish = error => window.__TAURI__.core.invoke('smoke_result', { error });
+  let step = 'start';
+  setTimeout(() => finish(`Timed out at "${step}", page ${document.visibilityState}`), 42000);
   try {
     const api = window.agentIde;
     const check = (v, message) => { if (!v) throw new Error(message); };
@@ -30,6 +32,7 @@ window.addEventListener('load', async () => {
     check((await call('listChats', p)).length === 0, 'Delete');
     check((await call('listReplies', p)).replies.length === 0, 'Replies without any chats');
     const waitFor = async (label, condition, tries = 120) => {
+      step = label;
       for (let i = 0; i < tries; i++) {
         const node = condition();
         if (node) return node;

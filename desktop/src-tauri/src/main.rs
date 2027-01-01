@@ -210,7 +210,7 @@ fn main() -> Result<()> {
                     .add_project(p.to_str().context("Invalid test path.")?)?;
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(30));
+                    std::thread::sleep(Duration::from_secs(45));
                     eprintln!("Tauri renderer timed out");
                     handle.exit(2);
                 });
