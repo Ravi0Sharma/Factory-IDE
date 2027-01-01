@@ -7,6 +7,7 @@ mod process;
 
 pub use agents::{binary, command, list_agents, valid_effort, valid_model};
 pub use board::TRIAGE_NOTE;
+pub use context::lean;
 pub use inbox::NOTE as REPLY_NOTE;
 
 use crate::{Core, factory, store};

@@ -1274,8 +1274,15 @@ fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
         costs.push(chat["id"].clone());
     }
     let run = b.expect("triage", "open", "");
-    assert_eq!((&run["rejected"], &run["reopened"]), (&json!(0), &json!(0)));
-    assert_eq!(run["outcome"], Value::Null);
+    assert_eq!(
+        [
+            &run["rejected"],
+            &run["reopened"],
+            &run["outcome"],
+            &run["used"]
+        ],
+        [&json!(0), &json!(0), &Value::Null, &json!([])]
+    );
     assert_eq!(run["id"], "bead-demo-1");
     assert_eq!(run["beadId"], "demo-1");
     assert_eq!(run["managed"], false);
@@ -1289,6 +1296,7 @@ fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
     t["edits"] = json!([{"path":"a","before":"SECRET","after":"SECRET"}]);
     t["baseline"] = json!({"files":{"a":"SECRET"}});
     t["plan"] = json!("SECRET");
+    t["used"] = json!([{"kind":"note","name":"a.md","version":"1"}]);
     t["run"]["results"] = json!([{"id":"unit","status":"failed","summary":"SECRET","logPath":"SECRET","durationMs":3}]);
     push(
         &mut t["run"]["history"],
@@ -1312,12 +1320,38 @@ fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
         run["outcome"],
         json!({"state":"reworked","reason":"Reopened after Ready.","commit":null,"committedAt":null})
     );
+    assert_eq!(run["used"], t["used"]);
     assert!(!run.to_string().contains("SECRET"), "{run}");
     assert!(
         arr(&run["history"])
             .iter()
             .all(|e| e.as_object().unwrap().len() == 2)
     );
+}
+
+#[test]
+fn used_notes_and_skills_are_recorded_once_per_version() {
+    let sources = json!([
+        {"name":"RULES.md","why":"Project rules"},
+        {"name":".agents/skills/colors.md","why":"Selected skill"},
+        {"name":".agents/skills/mentioned.md","why":"Selected skill"},
+        {"name":"Project memory","why":"Selected for this turn"},
+        {"name":"a.md","version":"v1","why":"Matches theme"}
+    ]);
+    let skills = "Skills for this step (read the file before doing this kind of work):\n- Colors [0123456789ab] – Pick: a – color: `.agents/skills/colors.md`\n- Old one: `/library/old.md`\n- Library [ba9876543210]: `/profile/skills/ba98.md`\n- Not sent [aaaaaaaaaaaa]: `.agents/skills/other.md`";
+    let mut list = Value::Null;
+    for _ in 0..2 {
+        learning::used(&mut list, arr(&sources), skills);
+    }
+    let first = json!([
+        {"kind":"note","name":"a.md","version":"v1"},
+        {"kind":"skill","name":"Colors","version":"0123456789ab"},
+        {"kind":"skill","name":"Old one","version":null},
+        {"kind":"skill","name":"Library","version":"ba9876543210"}
+    ]);
+    assert_eq!(list, first);
+    learning::used(&mut list, &[json!({"name":"a.md","version":"v2"})], "");
+    assert_eq!(arr(&list).len(), 5);
 }
 
 #[test]

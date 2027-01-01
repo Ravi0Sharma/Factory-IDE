@@ -368,6 +368,7 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
                 "rejected":outcome::rejections(r).len(),
                 "reopened":outcome::reopened(r),
                 "outcome":outcomes.get(id),
+                "used":arr(&t["used"]),
                 "costUsd":(!costs.is_empty()).then(||costs.iter().sum::<f64>()),
                 "checks":arr(&r["results"]).iter().map(|check|json!({"id":check["id"],"status":check["status"],"durationMs":check["durationMs"]})).collect::<Vec<_>>(),
                 "history":history.iter().map(|event|json!({"at":event["at"],"station":event["station"]})).collect::<Vec<_>>(),

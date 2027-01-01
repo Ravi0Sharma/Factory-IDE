@@ -2,6 +2,7 @@ mod config;
 mod edits;
 mod graph;
 mod inventory;
+mod learning;
 mod outcome;
 mod policy;
 mod roles;
@@ -608,6 +609,7 @@ fn agent_turn(
     chat["factory"] = details;
     core.store.save_chat(project, &mut chat)?;
     let start = arr(&chat["messages"]).len();
+    let skills = learning::skills(core, project, &chat).unwrap_or_default();
     let text = match stage {
         "review" => &format!(
             "Review the verified change independently. Role: {}.",
@@ -620,6 +622,10 @@ fn agent_turn(
     let result = crate::chat::station(core, project, &id, text, &cancel.flag)?;
     let saved = lookup(core, project, &id)?;
     let messages = arr(&saved["messages"]).get(start..).unwrap_or_default();
+    // Without a new message nothing was sent, and the context is from an earlier turn.
+    if !messages.is_empty() {
+        learning::used(&mut t["used"], arr(&saved["context"]["sources"]), &skills);
+    }
     let tokens = if truth(&saved["context"]["turnTokens"]) {
         n(&saved["context"]["turnTokens"])
     } else {
