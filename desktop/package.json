@@ -16,7 +16,10 @@
     "test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml --all-features",
     "check:rust": "cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings",
     "fmt:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
-    "test:all": "npm run fmt:rust && npm run check:rust && npm run test:rust",
+    "lint:overview": "npm --prefix ../factory-overview run lint",
+    "typecheck:overview": "npm --prefix ../factory-overview run typecheck",
+    "test:overview": "npm --prefix ../factory-overview test",
+    "test:all": "npm run fmt:rust && npm run lint:overview && npm run typecheck:overview && npm run test:overview && npm run check:rust && npm run test:rust",
     "build:overview": "npm --prefix ../factory-overview run build:desktop"
   },
   "devDependencies": {
