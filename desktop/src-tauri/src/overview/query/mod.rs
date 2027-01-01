@@ -4,6 +4,7 @@ use anyhow::{Context, Result, bail};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+mod benchmarks;
 mod metrics;
 mod run_logs;
 mod runs;
@@ -14,6 +15,9 @@ pub fn query(method: &str, args: &Value) -> Result<Value> {
         "runs.filter" => runs::filter(&parse(args)?),
         "runs.pinned" => Ok(runs::pinned()),
         "runs.recent" => Ok(runs::recent(&parse(args)?)),
+        "benchmarks.run" => benchmarks::run(&required(args)?),
+        "benchmarks.sort" => benchmarks::sort(&required(args)?),
+        "benchmarks.statuses" => benchmarks::statuses(&required(args)?),
         "runLogs.build" => run_logs::build(&required(args)?),
         "metrics.view"
         | "metrics.totals"
