@@ -188,9 +188,13 @@
       frame.addEventListener('load', () => {
         goTo(frame, state.page);
         frame.contentWindow.addEventListener('keydown', shortcuts); // keys pressed in the frame stay there otherwise
+        if (state.view === 'page') frame.contentWindow.focus();
       });
       view.appendChild(frame);
-    } else goTo(frame, path);
+    } else {
+      goTo(frame, path);
+      frame.contentWindow.focus(); // Home answers decisions by key
+    }
   }
 
   function goTo(frame, path) {
