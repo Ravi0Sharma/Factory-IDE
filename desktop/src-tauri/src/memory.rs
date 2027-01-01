@@ -6,11 +6,12 @@ use anyhow::{Context, Result, bail, ensure};
 use chrono::{DateTime, NaiveDate, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::LazyLock,
 };
 use uuid::Uuid;
@@ -583,6 +584,41 @@ fn latest(data: &Value) -> HashMap<&str, &Value> {
         .filter_map(|r| Some((r["name"].as_str()?, r)))
         .collect()
 }
+// Digest of a plain file inside the project. Globs, links, folders and large files have none.
+fn stamp(root: &Path, name: &str) -> Option<String> {
+    let mut path = root.to_owned();
+    for part in Path::new(name).components() {
+        match part {
+            Component::CurDir => continue,
+            Component::Normal(s) => path.push(s),
+            _ => return None,
+        }
+        if path.is_symlink() {
+            return None;
+        }
+    }
+    let data = read_bytes(&path, 1 << 20).ok()?;
+    Some(format!("{:x}", Sha256::digest(data)))
+}
+fn outdated(
+    root: &Path,
+    review: &Value,
+    stamps: &mut HashMap<String, Option<String>>,
+) -> Vec<String> {
+    review["digests"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(name, old)| {
+            stamps
+                .entry(name.to_string())
+                .or_insert_with(|| stamp(root, name))
+                .as_deref()
+                != old.as_str()
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
+}
 fn future(s: &str) -> bool {
     DateTime::parse_from_rfc3339(s).is_ok_and(|t| t > Utc::now())
         || NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok_and(|d| d > Utc::now().date_naive())
@@ -643,7 +679,7 @@ fn index(folder: &Path, data: &Value, approved: bool) -> Result<(Vec<Value>, usi
     }
     Ok((result, hidden))
 }
-fn review(data: &mut Value, items: &[Value], v: &Value) -> Result<()> {
+fn review(data: &mut Value, items: &[Value], v: &Value, root: &Path) -> Result<()> {
     let note = items
         .iter()
         .find(|r| r["name"] == v["name"])
@@ -704,7 +740,18 @@ fn review(data: &mut Value, items: &[Value], v: &Value) -> Result<()> {
         old["owner"] = json!(owner);
         history.push(old);
     }
-    history.push(json!({"id":Uuid::new_v4().to_string(),"name":v["name"],"version":v["version"],"owner":owner,"files":files,"status":v["status"],"subject":subject,"expires":expires,"reviewed":reviewed}));
+    let mut row = json!({"id":Uuid::new_v4().to_string(),"name":v["name"],"version":v["version"],"owner":owner,"files":files,"status":v["status"],"subject":subject,"expires":expires,"reviewed":reviewed});
+    if v["status"] == "approved" {
+        let digests = files
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(|f| Some((f.to_owned(), json!(stamp(root, f)?))))
+            .collect::<serde_json::Map<_, _>>();
+        if !digests.is_empty() {
+            row["digests"] = json!(digests);
+        }
+    }
+    history.push(row);
     Ok(())
 }
 fn registry(store: &Store, p: &str) -> Result<(PathBuf, PathBuf, Value)> {
@@ -730,7 +777,7 @@ pub fn lake(store: &Store, p: &str, action: &str, v: &Value) -> Result<Value> {
         "pair" => evals::pair(experiments, v)?,
         "review" => {
             let (items, _) = index(&folder, &data, false)?;
-            review(&mut data, &items, v)?;
+            review(&mut data, &items, v, Path::new(p))?;
         }
         "list" => {}
         _ => bail!("Unknown Lake action."),
@@ -738,7 +785,14 @@ pub fn lake(store: &Store, p: &str, action: &str, v: &Value) -> Result<Value> {
     if action != "list" {
         write_json(&file, &data)?;
     }
-    let (items, hidden) = index(&folder, &data, false)?;
+    let (mut items, hidden) = index(&folder, &data, false)?;
+    let mut stamps = HashMap::new();
+    for row in items.iter_mut().filter(|r| r["status"] == "approved") {
+        let files = outdated(Path::new(p), &row["review"], &mut stamps);
+        if !files.is_empty() {
+            row["outdated"] = json!(files);
+        }
+    }
     let mut result = json!({"items":items,"experiments":array(&data["experiments"]).iter().map(evals::report).collect::<Vec<_>>(),"reviews":data["reviews"]});
     if hidden > 0 {
         result["hidden"] = json!(hidden);
@@ -901,12 +955,21 @@ pub fn recall(store: &Store, p: &str, chat: &Value, text: &str) -> Result<String
             .and_then(|s| lower.find(s))
             .map(|i| lower[..i].chars().count().saturating_sub(200))
             .unwrap_or_default();
-        candidates.push((score,json!({"name":row["name"],"version":row["version"],"why":why,"content":content.chars().skip(start).take(1300).collect::<String>()})));
+        candidates.push((score,row["review"].clone(),json!({"name":row["name"],"version":row["version"],"why":why,"content":content.chars().skip(start).take(1300).collect::<String>()})));
     }
-    candidates.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    candidates.sort_by_key(|(score, _, _)| std::cmp::Reverse(*score));
     let mut selected = Vec::<Value>::new();
-    for (_, item) in candidates {
+    let mut stamps = HashMap::new();
+    for (_, review, mut item) in candidates {
         if !selected.iter().any(|s| s["content"] == item["content"]) {
+            let files = outdated(Path::new(p), &review, &mut stamps);
+            if !files.is_empty() {
+                item["why"] = json!(format!(
+                    "{} · Changed since this note was approved, so check it first: {}",
+                    item["why"].as_str().unwrap_or(""),
+                    files.join(", ")
+                ));
+            }
             selected.push(item);
         }
         if selected.len() == 3 {
@@ -1296,6 +1359,58 @@ mod tests {
         s.skills("reviewSkill", v);
         s.learn(&run("later"));
         assert_eq!(drafts(), 0);
+    }
+
+    #[test]
+    fn a_changed_file_flags_the_note_until_it_is_approved_again() {
+        let s = Setup::new();
+        let root = Path::new(&s.p);
+        fs::write(root.join("src/login.js"), "one").unwrap();
+        fs::write(s.dir.path().join("outside.js"), "one").unwrap();
+        let files = ["src/login.js", "src/**", "missing.js", "../outside.js"];
+        let name = s.approved("Login uses signed cookies", &files);
+        let item = s.item(&name);
+        assert_eq!(
+            item["review"]["digests"].as_object().unwrap().len(),
+            1,
+            "{item}"
+        );
+        assert!(item.get("outdated").is_none());
+        assert!(
+            !s.core
+                .recall(&s.p, &Value::Null, "login")
+                .contains("check it first")
+        );
+
+        for change in [Some("two"), None] {
+            match change {
+                Some(text) => fs::write(root.join("src/login.js"), text).unwrap(),
+                None => fs::remove_file(root.join("src/login.js")).unwrap(),
+            }
+            let item = s.item(&name);
+            assert_eq!(item["status"], "approved");
+            assert_eq!(item["outdated"], json!(["src/login.js"]));
+            assert!(
+                s.core.recall(&s.p, &Value::Null, "login").contains(
+                    "Changed since this note was approved, so check it first: src/login.js"
+                )
+            );
+            s.review(&name, "approved", &files, "");
+            assert!(s.item(&name).get("outdated").is_none());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_files_have_no_digest() {
+        let s = Setup::new();
+        let root = Path::new(&s.p);
+        fs::write(s.dir.path().join("secret"), "one").unwrap();
+        std::os::unix::fs::symlink(s.dir.path(), root.join("link")).unwrap();
+        std::os::unix::fs::symlink(s.dir.path().join("secret"), root.join("file")).unwrap();
+        assert_eq!(stamp(root, "link/secret"), None);
+        assert_eq!(stamp(root, "file"), None);
+        assert_eq!(stamp(root, "src"), None);
     }
 
     #[test]

@@ -42,10 +42,14 @@
       const { items, reviews, experiments, hidden } = data;
 
       function review(item) {
-        const { name, subject, version, status, text, review: previous } = item;
-        const summary = status + ' · ' + (previous?.subject || item.content.slice(0, 60) || name);
+        const { name, subject, version, status, text, review: previous, outdated } = item;
+        const summary = status + (outdated ? ' · files changed' : '') + ' · ' + (previous?.subject || item.content.slice(0, 60) || name);
         const box = group(summary, content(text), note(name + ' · ' + version.slice(0, 12)));
         box.dataset.status = status;
+        if (outdated) {
+          box.dataset.outdated = '';
+          box.append(note('Changed or removed since this note was approved · ' + outdated.join(', ') + '. Check that the note still holds, then approve it again.'));
+        }
         if (status === 'handoff') {
           box.append(note('Task handoffs stay out of automatic recall.'));
           return box;
