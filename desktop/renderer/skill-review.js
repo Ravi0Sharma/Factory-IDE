@@ -29,7 +29,7 @@ window.renderSkillReviews = async (root, { state, agent, call, loadSkills }) => 
     return btn;
   }
   for (const draft of data.drafts) {
-    const box = element('details', '', 'fx-group');
+    const box = element('details', '', 'review-box');
     box.dataset.review = draft.id;
     box.open = data.drafts.length === 1;
     box.append(element('summary', 'Inactive · ' + draft.name), note(draft.source),
@@ -68,7 +68,7 @@ window.renderSkillReviews = async (root, { state, agent, call, loadSkills }) => 
     panel.append(box);
   }
   for (const item of data.approvals) {
-    const box = element('details', '', 'fx-group');
+    const box = element('details', '', 'review-box');
     box.append(element('summary', item.name + ' · ' + item.station), note([item.line, item.version, item.hash.slice(0, 12)].filter(Boolean).join(' · ')),
       button('Review scope', item, 'edit'));
     if (item.versions) box.append(button('Review previous version', item, 'restore'));
