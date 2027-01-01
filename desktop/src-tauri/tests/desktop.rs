@@ -63,13 +63,13 @@ fn every_bridge_method_has_a_route() {
             .collect::<Vec<_>>()
     };
     let bridge = names(include_str!("../../renderer/tauri.js"));
-    assert_eq!(bridge.len(), 55);
+    assert_eq!(bridge.len(), 57);
     assert_eq!(
         bridge
             .iter()
             .collect::<std::collections::HashSet<_>>()
             .len(),
-        55
+        57
     );
     let routes = include_str!("../src/lib.rs");
     for method in bridge {

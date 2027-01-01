@@ -14,12 +14,6 @@ fn time(date: &Value) -> Option<u64> {
 fn latest<'a>(dates: impl Iterator<Item = &'a Value>) -> u64 {
     dates.filter_map(time).max().unwrap_or(0)
 }
-fn active(core: &Core, project: &str) -> Result<Option<String>> {
-    let root = Path::new(project).canonicalize()?;
-    let running = core.factory.running.lock();
-    Ok(running.get(&root).map(|op| op.task.lock().clone()))
-}
-
 // Unreadable task files stay in the list as errors.
 pub fn tasks(core: &Core, project: &str) -> Result<BTreeMap<String, Result<Value>>> {
     let mut found = BTreeMap::new();
@@ -70,6 +64,8 @@ fn stage(t: &Value, decision: &Value) -> &'static str {
     let next = known(&t["next"]).filter(|next| *next != "ready");
     known(&t["pending"])
         .or(next.filter(|next| ["plan", "build"].contains(next)))
+        // The last yes puts the change in the project.
+        .or((decision["next"] == "land").then_some("human"))
         .or(known(&decision["next"]))
         .or(next)
         .or_else(|| {
@@ -206,6 +202,7 @@ fn ask(t: &Value, stage: &str, chats: &[&Value], main: &Value, approved: &Value)
         ("interrupted", main)
     } else {
         match stage {
+            "human" if t["next"] == "land" => ("land", main),
             "human" => ("change", main),
             "risk" => ("risk", main),
             _ => ("step", main),
@@ -217,12 +214,27 @@ fn ask(t: &Value, stage: &str, chats: &[&Value], main: &Value, approved: &Value)
     json!({"kind":kind,"chatId":chat["id"]})
 }
 
+// What the contract wanted to improve: before, now and the goal.
+fn measure(r: &Value) -> Value {
+    let want = &r["contract"]["measure"];
+    if want.is_null() {
+        return Value::Null;
+    }
+    let alias = &r["assessment"]["checkAliases"][s(&want["check"])];
+    let now = arr(&r["results"]).iter().find_map(|res| {
+        res["measure"]
+            .as_f64()
+            .filter(|_| res["id"] == want["check"] || res["id"] == *alias)
+    });
+    json!({"check":want["check"],"goal":want["goal"],"value":want["value"],"before":r["before"],"now":now})
+}
+
 pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
     let approved = approval(core, project)?;
-    let before = active(core, project)?;
+    let before = core.factory.working(project);
     let mut tasks = tasks(core, project)?;
-    let after = active(core, project)?;
-    let busy = after.is_some();
+    let after = core.factory.working(project);
+    let busy = full(&after);
     let chats = core.store.list_chats(project)?;
     let mut linked: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for chat in &chats {
@@ -264,16 +276,14 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
     let links = |id: &String| linked.get(id).unwrap_or(&none);
     let talking = |chat: &Value| core.chat.is_running(s(&chat["id"]));
     let working = |id: &String| {
-        before.as_ref() == Some(id)
-            || after.as_ref() == Some(id)
-            || links(id).iter().any(|chat| talking(chat))
+        before.contains(id) || after.contains(id) || links(id).iter().any(|chat| talking(chat))
     };
     let evidence = if approved.is_null() {
         Err(anyhow::anyhow!("Activate Factory first."))
-    } else if tasks
-        .iter()
-        .any(|(id, t)| t.as_ref().is_ok_and(|t| !settled(t, working(id))))
-    {
+    } else if tasks.iter().any(|(id, t)| {
+        t.as_ref()
+            .is_ok_and(|t| !truth(&t["run"]["copy"]) && !settled(t, working(id)))
+    }) {
         live(core, project, &approved)
     } else {
         Ok(Value::Null)
@@ -303,8 +313,11 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
                 }
                 _ => "",
             };
+            let own = (truth(&t["run"]["copy"]) && !approved.is_null())
+                .then(|| super::known(core, project, t, &approved));
+            let evidence = own.as_ref().unwrap_or(&evidence);
             let mut view = match file {
-                Some(Ok(t)) => managed(t, running, &approved, &evidence, blocked, bead.is_some_and(|b| b["column"] != "ready")),
+                Some(Ok(t)) => managed(t, running, &approved, evidence, blocked, bead.is_some_and(|b| b["column"] != "ready")),
                 _ => unmanaged(bead.unwrap_or(&missing), chats, running, &approved),
             };
             if let Some(Err(e)) = file {
@@ -340,7 +353,7 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
             )
             .max(history.last().map_or(0, |event| n(&event["at"])))
             .max(n(&r["startedAt"]));
-            json!({
+            let mut row = json!({
                 "id":id,
                 "chatId":main["id"],
                 "beadId":id.strip_prefix("bead-"),
@@ -371,10 +384,17 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
                 "used":arr(&t["used"]),
                 "costUsd":(!costs.is_empty()).then(||costs.iter().sum::<f64>()),
                 "checks":arr(&r["results"]).iter().map(|check|json!({"id":check["id"],"status":check["status"],"durationMs":check["durationMs"]})).collect::<Vec<_>>(),
-                "history":history.iter().map(|event|json!({"at":event["at"],"station":event["station"]})).collect::<Vec<_>>(),
+                "history":history.iter().map(|event|json!({"at":event["at"],"station":if event["station"]=="land"{json!("human")}else{event["station"].clone()}})).collect::<Vec<_>>(),
                 "changes":arr(&r["changes"]).iter().filter(|path|path.is_string()).collect::<Vec<_>>(),
                 "chats":chats.iter().map(|chat|json!({"id":chat["id"],"title":chat["title"],"agent":chat["agent"],"stepId":chat["stepId"],"running":talking(chat)})).collect::<Vec<_>>(),
-            })
+            });
+            let landed = &t["landed"];
+            if !landed.is_null() {
+                row["landed"] = json!({"commit":landed["commit"],"branch":landed["branch"],"note":landed["note"]});
+            }
+            row["measure"] = measure(r);
+            row["proof"] = json!(proof::list(r).len());
+            row
         })
         .collect::<Vec<_>>();
     runs.sort_by_key(|run| std::cmp::Reverse(n(&run["updatedAt"])));
@@ -389,6 +409,7 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
         "mode":approved["config"]["mode"],
         "busy":busy,
         "queue":queue,
+        "guards":core.guards(project),
         "runs":runs,
     }))
 }

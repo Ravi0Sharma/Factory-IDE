@@ -707,6 +707,7 @@ fn copied_npm_checks_bind_results_and_redact_repeated_failures() {
         &settings.path().join("logs"),
         &cancel,
         &e,
+        &mut |_, _| vec![],
     )
     .unwrap();
     assert_eq!(r["results"][0]["status"], "passed", "{}", r["results"]);
@@ -728,6 +729,7 @@ fn copied_npm_checks_bind_results_and_redact_repeated_failures() {
         &settings.path().join("logs"),
         &cancel,
         &e,
+        &mut |_, _| vec![],
     )
     .unwrap();
     assert_eq!(r["results"][0]["status"], "failed", "{}", r["results"]);
@@ -755,21 +757,61 @@ fn verification_distinguishes_timeout_stop_missing_scripts_and_unsafe_copy() {
     let mut e = e;
     e["fingerprint"] = json!(fingerprint);
     r["fingerprint"] = e["fingerprint"].clone();
-    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &logs,
+        &cancel,
+        &e,
+        &mut |_, _| vec![],
+    )
+    .unwrap();
     assert_eq!(r["results"][0]["status"], "timeout", "{}", r["results"]);
     assert!(r["repairFrom"].is_null());
     let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
     cancel.stop();
-    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &logs,
+        &cancel,
+        &e,
+        &mut |_, _| vec![],
+    )
+    .unwrap();
     assert_eq!(r["results"][0]["status"], "aborted");
     cancel.flag.store(false, Ordering::Release);
     file(root, "package.json", r#"{"scripts":{}}"#);
     let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
-    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &logs,
+        &cancel,
+        &e,
+        &mut |_, _| vec![],
+    )
+    .unwrap();
     assert_eq!(r["results"][0]["status"], "missing");
     symlink(settings.path(), root.join("outside")).unwrap();
     let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
-    run::verify(&core, root, &mut r, &c, &logs, &cancel, &e).unwrap();
+    run::verify(
+        &core,
+        root,
+        &mut r,
+        &c,
+        &logs,
+        &cancel,
+        &e,
+        &mut |_, _| vec![],
+    )
+    .unwrap();
     assert_eq!(r["results"][0]["status"], "environment");
     assert!(s(&r["results"][0]["summary"]).contains("Unsafe verification link"));
 }
@@ -827,8 +869,11 @@ fn existing_source_approval_and_snapshot_fingerprints_are_compatible() {
         snapshot["version"],
         "f4c224084e77d183aca4ae5cb663e294123a04468d854f0347fc66f50f65bb4c"
     );
+    // The limits these rules were approved with. New projects get other ones.
+    let mut c = config(root);
+    c["taskBudget"] = json!({"maxMinutes":30,"maxTokens":60000});
     assert_eq!(
-        inventory::fingerprint(root, &config(root)).unwrap(),
+        inventory::fingerprint(root, &c).unwrap(),
         "780f42ceb6969bab1658df7dd1ba1b9a5a2e079039969bcb0b1ed096c58e339b"
     );
 }
@@ -985,6 +1030,7 @@ assert.equal(fs.existsSync('another/target/file'), true);
         &profile.path().join("logs"),
         &Cancellation::default(),
         &e,
+        &mut |_, _| vec![],
     )
     .unwrap();
     assert_eq!(r["results"][0]["status"], "passed", "{}", r["results"]);
@@ -1012,7 +1058,7 @@ fn stopping_factory_terminates_running_verification_group() {
         r#"{"scripts":{"test":"node -e 'setInterval(()=>{},1000)'"}}"#,
     );
     let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
-    let operation = core.factory.acquire(project).unwrap();
+    let operation = core.factory.acquire(project, "chat-test").unwrap();
     let cancel = &*operation.cancel;
     std::thread::scope(|thread| {
         let work = thread.spawn(|| {
@@ -1024,6 +1070,7 @@ fn stopping_factory_terminates_running_verification_group() {
                 &profile.path().join("logs"),
                 cancel,
                 &e,
+                &mut |_, _| vec![],
             )
         });
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -1242,13 +1289,21 @@ fn runs_explain_human_gates_pauses_queues_and_interruptions() {
     b.put(&key, &pending);
     let run = b.expect("build", "needs_you", "Pending build. Inspect");
     assert_eq!(run["ask"]["kind"], "interrupted");
-    let operation = b.core.factory.acquire(b.path()).unwrap();
-    *operation.cancel.task.lock() = "chat-other".into();
+    let other = b.core.factory.acquire(b.path(), "chat-other").unwrap();
     b.expect("build", "needs_you", "Pending build. Inspect");
-    assert_eq!(b.list()["busy"], true);
-    *operation.cancel.task.lock() = key.clone();
+    assert_eq!(b.list()["busy"], false);
+    let operation = b.core.factory.acquire(b.path(), &key).unwrap();
     b.expect("build", "running", "");
-    drop(operation);
+    assert!(b.core.factory.acquire(b.path(), &key).is_err());
+    assert!(b.core.factory.acquire(b.path(), "").is_err());
+    let third = b.core.factory.acquire(b.path(), "chat-third").unwrap();
+    assert_eq!(b.list()["busy"], true);
+    assert!(b.core.factory.acquire(b.path(), "chat-fourth").is_err());
+    drop((other, operation, third));
+    let rules = b.core.factory.acquire(b.path(), "").unwrap();
+    assert_eq!(b.list()["busy"], true);
+    assert!(b.core.factory.acquire(b.path(), &key).is_err());
+    drop(rules);
 
     fs::write(b.file(&key), "{").unwrap();
     let run = b.expect("triage", "paused", "Could not read the task file");
@@ -1561,4 +1616,349 @@ fn runs_use_the_real_board_column() {
         &json!({"config":b.config,"fingerprint":fingerprint}),
     );
     b.expect("review", "open", "Closed outside verification");
+}
+
+// A Git project with one run that has changed its own copy.
+struct Landing {
+    board: Board,
+    t: Value,
+    contract: Value,
+}
+fn git(p: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .args(["-C", p.to_str().unwrap()])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?} {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().into()
+}
+const LINES: &str = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n";
+impl Landing {
+    fn new() -> Self {
+        let board = Board::new("Factory");
+        let root = board.root.path();
+        file(root, "app.txt", LINES);
+        file(root, "old.txt", "old");
+        file(root, ".gitignore", "out/\n");
+        git(root, &["init", "-q", "-b", "main"]);
+        for (k, v) in [
+            ("user.name", "Tester"),
+            ("user.email", "tester@example.com"),
+            ("commit.gpgsign", "false"),
+        ] {
+            git(root, &["config", k, v]);
+        }
+        git(root, &["add", "-A"]);
+        git(root, &["commit", "-q", "-m", "Start"]);
+        let contract = json!({"goal":"Change it","scope":["*.txt"],"protected":[],"done_when":[{"check":"unit"}]});
+        let run = run::new(&contract, &board.config).unwrap();
+        let mut t = json!({"id":"chat1","run":run});
+        workspace::create(&board.core, board.path(), &mut t, &Cancellation::default()).unwrap();
+        Self { board, t, contract }
+    }
+    fn project(&self, name: &str) -> Option<String> {
+        fs::read_to_string(self.board.root.path().join(name)).ok()
+    }
+    fn work(&self) -> PathBuf {
+        workspace::root(&self.t, self.board.path())
+    }
+    fn built(&mut self) -> Vec<String> {
+        let outside = workspace::tidy(self.board.path(), &self.t, &self.contract).unwrap();
+        let after = inventory::scan(&self.work());
+        let delta = inventory::compare(&self.t["baseline"], &after);
+        self.t["run"]["version"] = after["version"].clone();
+        self.t["run"]["changes"] = delta["changes"].clone();
+        outside
+    }
+    fn land(&mut self) -> workspace::Landing {
+        let b = &self.board;
+        workspace::land(&b.core, b.path(), &mut self.t, &b.config, "Change it\nmore").unwrap()
+    }
+    fn done(&mut self) -> Value {
+        match self.land() {
+            workspace::Landing::Done(done) => done,
+            workspace::Landing::Moved => panic!("moved"),
+            workspace::Landing::Conflict(files) => panic!("conflict {files:?}"),
+        }
+    }
+    fn commits(&self) -> String {
+        git(self.board.root.path(), &["rev-list", "--count", "HEAD"])
+    }
+}
+#[test]
+fn a_run_changes_its_copy_and_lands_as_one_commit_with_only_its_files() {
+    let mut l = Landing::new();
+    let (work, root) = (l.work(), l.board.root.path().to_path_buf());
+    assert_ne!(work, root);
+    assert!(!work.join(".git").exists());
+    file(&work, "app.txt", "changed");
+    file(&work, "new.txt", "new");
+    fs::remove_file(work.join("old.txt")).unwrap();
+    file(&work, "package.json", "{}");
+    file(&work, "secret/made.js", "outside");
+    file(&work, "out/build.log", "output");
+    assert_eq!(l.project("app.txt").unwrap(), LINES);
+
+    // Output Git ignores goes away quietly. Files outside the contract are put back and named.
+    let mut outside = l.built();
+    outside.sort();
+    assert_eq!(outside, ["package.json", "secret/made.js"]);
+    assert!(!work.join("out/build.log").exists());
+    assert_eq!(
+        l.t["run"]["changes"],
+        json!(["app.txt", "new.txt", "old.txt"])
+    );
+    let edits = workspace::edits(&l.t, &l.t["run"]["changes"]);
+    assert_eq!(edits[0]["original"], LINES);
+    assert_eq!(edits[2]["value"], "(deleted)");
+
+    // Work of the user's own stays out of the commit, staged or not.
+    file(&root, "mine.js", "mine");
+    git(&root, &["add", "mine.js"]);
+    let folder = PathBuf::from(s(&l.t["copy"]));
+    // The user's new file is in the project but not in the copy, so the run takes it in first.
+    assert!(matches!(l.land(), workspace::Landing::Moved));
+    assert_eq!(fs::read_to_string(work.join("mine.js")).unwrap(), "mine");
+    l.built();
+    let done = l.done();
+    assert_eq!(done["branch"], "main", "{done}");
+    assert_eq!(done["commit"], git(&root, &["rev-parse", "HEAD"]));
+    assert_eq!(git(&root, &["log", "-1", "--format=%B"]), "Change it");
+    assert_eq!(
+        git(&root, &["show", "--format=", "--name-only", "HEAD"]),
+        "app.txt\nnew.txt\nold.txt"
+    );
+    assert_eq!(git(&root, &["status", "--porcelain"]), "A  mine.js");
+    assert_eq!(l.project("app.txt").unwrap(), "changed");
+    assert!(l.project("old.txt").is_none());
+    assert!(!folder.exists(), "the copy is removed");
+}
+#[test]
+fn a_change_lands_without_a_commit_when_git_cannot_take_only_that() {
+    let mut l = Landing::new();
+    let root = l.board.root.path().to_path_buf();
+    // The same file had uncommitted changes when the run began.
+    file(&root, "app.txt", "mine");
+    l.t["copy"] = Value::Null;
+    let b = &l.board;
+    workspace::create(&b.core, b.path(), &mut l.t, &Cancellation::default()).unwrap();
+    file(&l.work(), "app.txt", "mine and theirs");
+    l.built();
+    let done = l.done();
+    assert!(s(&done["note"]).contains("uncommitted changes"), "{done}");
+    assert_eq!(l.project("app.txt").unwrap(), "mine and theirs");
+    assert_eq!(l.commits(), "1");
+
+    let mut l = Landing::new();
+    l.board.config["commit"] = json!(false);
+    file(&l.work(), "app.txt", "changed");
+    l.built();
+    assert!(s(&l.done()["note"]).contains("turned off"));
+    assert_eq!(l.commits(), "1");
+
+    // A hook that says no leaves the files, uncommitted and unstaged.
+    let mut l = Landing::new();
+    let root = l.board.root.path().to_path_buf();
+    file(&root, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n");
+    fs::set_permissions(
+        root.join(".git/hooks/pre-commit"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    file(&l.work(), "app.txt", "changed");
+    l.built();
+    assert!(s(&l.done()["note"]).contains("did not accept"));
+    assert_eq!(git(&root, &["diff", "--name-only"]), "app.txt");
+    assert_eq!(git(&root, &["diff", "--cached", "--name-only"]), "");
+}
+#[test]
+fn a_project_that_moved_on_is_merged_or_sent_back() {
+    let mut l = Landing::new();
+    let root = l.board.root.path().to_path_buf();
+    file(&l.work(), "app.txt", &LINES.replace("one", "ONE"));
+    l.built();
+    file(&root, "app.txt", &LINES.replace("seven", "SEVEN"));
+    git(&root, &["commit", "-qam", "Someone else"]);
+    assert!(matches!(l.land(), workspace::Landing::Moved));
+    assert_eq!(
+        l.project("app.txt").unwrap(),
+        LINES.replace("seven", "SEVEN")
+    );
+    let both = LINES.replace("one", "ONE").replace("seven", "SEVEN");
+    assert_eq!(fs::read_to_string(l.work().join("app.txt")).unwrap(), both);
+    l.built();
+    assert!(l.done()["commit"].is_string());
+    assert_eq!(l.project("app.txt").unwrap(), both);
+
+    let mut l = Landing::new();
+    let root = l.board.root.path().to_path_buf();
+    file(&l.work(), "app.txt", &LINES.replace("four", "ours"));
+    l.built();
+    file(&root, "app.txt", &LINES.replace("four", "theirs"));
+    match l.land() {
+        workspace::Landing::Conflict(files) => assert_eq!(files, ["app.txt"]),
+        _ => panic!("expected a conflict"),
+    }
+    let text = fs::read_to_string(l.work().join("app.txt")).unwrap();
+    assert!(text.contains("<<<<<<<") && text.contains("ours") && text.contains("theirs"));
+    assert_eq!(
+        l.project("app.txt").unwrap(),
+        LINES.replace("four", "theirs")
+    );
+    // Build chooses. The next attempt has nothing left to merge.
+    file(&l.work(), "app.txt", &LINES.replace("four", "both"));
+    l.built();
+    assert!(s(&l.done()["note"]).contains("uncommitted"));
+    assert_eq!(l.project("app.txt").unwrap(), LINES.replace("four", "both"));
+}
+#[test]
+fn a_copy_that_changed_after_the_checks_never_lands() {
+    let mut l = Landing::new();
+    file(&l.work(), "app.txt", "checked");
+    l.built();
+    file(&l.work(), "app.txt", "not checked");
+    let b = &l.board;
+    let Err(e) = workspace::land(&b.core, b.path(), &mut l.t, &b.config, "x") else {
+        panic!("landed");
+    };
+    assert!(e.to_string().contains("Verify it again"), "{e}");
+    assert_eq!(l.project("app.txt").unwrap(), LINES);
+}
+#[cfg(target_os = "macos")]
+#[test]
+fn checks_measure_leave_proof_and_cannot_write_outside_their_copy() {
+    let p = project();
+    let profile = project();
+    let root = p.path();
+    let core = Core::new(profile.path().into());
+    let outside = profile.path().join("escaped");
+    file(
+        root,
+        "package.json",
+        r#"{"scripts":{"test":"node test.js"}}"#,
+    );
+    let script = |n: f64| {
+        format!(
+            "const fs=require('fs');try{{fs.writeFileSync({outside:?},'x')}}catch{{}}fs.writeFileSync(process.env.AGENTIDE_PROOF+'/result.txt','token=sentinel_secret');fs.writeFileSync(process.env.AGENTIDE_PROOF+'/run.sh','x');console.log('agentide-measure 9');console.log('agentide-measure {n}')"
+        )
+    };
+    let verify = |n: f64| {
+        file(root, "test.js", &script(n));
+        let (c, mut r, e) = prepared(root, "Factory", "low", json!([{"check":"unit"}]));
+        r["contract"]["measure"] = json!({"check":"unit","goal":"atMost","value":1});
+        run::verify(
+            &core,
+            root,
+            &mut r,
+            &c,
+            &profile.path().join("logs"),
+            &Cancellation::default(),
+            &e,
+            &mut |check, found| proof::keep(&core, root.to_str().unwrap(), "chat-1", check, found),
+        )
+        .unwrap();
+        (r, e)
+    };
+    let (r, e) = verify(0.8);
+    assert_eq!(r["results"][0]["measure"], 0.8, "{}", r["results"]);
+    assert_eq!(run::gate(&r, &e)["ready"], true);
+    // Inside another sandbox only the outer one applies, and that one is tested by whoever started it.
+    assert!(
+        !outside.exists() || verify::nested(),
+        "the sandbox let a check write outside"
+    );
+    let found = proof::list(&r);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["name"], "result.txt");
+    let t = json!({"id":"1","run":r});
+    let open = |file: &str| proof::open(&core, root.to_str().unwrap(), &t, file);
+    assert_eq!(
+        open(s(&found[0]["file"])).unwrap()["text"],
+        "token=[redacted]"
+    );
+    assert!(open("../../ide.json").is_err());
+
+    // Passing tests are not enough when the contract asks for a number.
+    let (r, e) = verify(1.5);
+    let g = run::gate(&r, &e);
+    assert_eq!(g["next"], "build", "{g}");
+    assert!(s(&g["reason"]).contains("measured 1.5"), "{g}");
+}
+#[test]
+fn a_suggested_guard_becomes_a_chat_with_a_contract_to_approve() {
+    let b = Board::new("Factory");
+    let folder = project();
+    b.core
+        .store
+        .update_project(
+            b.path(),
+            json!({"autoMemory":true,"vault":folder.path().to_str().unwrap()}),
+        )
+        .unwrap();
+    for key in ["bead-1", "bead-2"] {
+        b.core
+            .learn(b.path(), &json!({"key":key,"chatId":"c","agent":"codex","outcome":"ready","goal":"Menu","files":["menu.js"],
+                "errors":[],"rejections":["Keep the order"],"fix":"Kept it.","attempts":0,"reason":"","previous":null}))
+            .unwrap();
+    }
+    let list = b.list();
+    let id = list["guards"][0]["id"].clone();
+    let answer = |yes: bool| {
+        b.core
+            .dispatch("answerGuard", &[json!(b.path()), id.clone(), json!(yes)])
+    };
+    let chat = answer(true).unwrap()["chatId"].clone();
+    assert!(answer(false).is_err(), "answered once");
+    assert_eq!(b.list()["guards"], json!([]));
+    let chat = b.core.store.get_chat(b.path(), s(&chat)).unwrap().unwrap();
+    assert_eq!(chat["contract"]["scope"], json!(["menu.js"]));
+    assert_eq!(chat["contract"]["done_when"][1]["check"], "unit");
+    assert!(
+        task(&b.core, b.path(), &chat).unwrap().is_null(),
+        "nothing starts by itself"
+    );
+}
+
+#[test]
+fn agentides_own_rules_are_valid_and_cover_every_file() {
+    let c: Value =
+        serde_json::from_str(include_str!("../../../../.agentide/factory.json")).unwrap();
+    config::validate(&c).unwrap();
+    let assess = |file: &str| policy::assess(&c, &[json!(file)], &Value::Null, None);
+    for (file, risk) in [
+        ("README.md", "low"),
+        ("desktop/renderer/style.css", "low"),
+        ("desktop/renderer/app.js", "medium"),
+        ("factory-overview/src/pages/home/Home.tsx", "medium"),
+        ("desktop/src-tauri/src/memory.rs", "medium"),
+        ("desktop/src-tauri/src/factory/verify.rs", "high"),
+        (".agentide/factory.json", "high"),
+        ("desktop/package.json", "high"),
+    ] {
+        assert_eq!(assess(file)["risk"], risk, "{file}");
+    }
+    // A new file in the core should get a line of its own. Until then it counts as high risk, for a reason nobody chose.
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut missing = vec![];
+    for folder in ["", "chat", "factory"] {
+        for entry in fs::read_dir(source.join(folder)).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let file = [folder, &name]
+                .iter()
+                .filter(|p| !p.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join("/");
+            let file = format!("desktop/src-tauri/src/{file}");
+            if entry.file_type().unwrap().is_file() && arr(&assess(&file)["lines"]).is_empty() {
+                missing.push(file);
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "Add these to a line in .agentide/factory.json, by how much harm a mistake there can do: {missing:?}"
+    );
 }

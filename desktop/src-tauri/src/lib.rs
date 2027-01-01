@@ -119,9 +119,7 @@ impl Core {
     /// What the Dependencies page shows. `update` reads changed code first, which is quick when nothing changed.
     fn code_graph(self: &Arc<Self>, p: &str, update: bool) -> Result<Value> {
         let mut note = String::new();
-        if factory::busy(self, p) {
-            note = "Updates when the current station is done.".into();
-        } else if update && chat::binary("graphify").is_some() {
+        if update && chat::binary("graphify").is_some() {
             let mut graphs = self.graphs.lock();
             if let Some(Some(reason)) = graphs.get(p) {
                 note = reason.clone();
@@ -142,11 +140,17 @@ impl Core {
     pub fn capture(&self, p: &str, chat: &Value) -> Result<()> {
         memory::capture(&self.store, p, chat)
     }
-    // Lock order is lake, then library. Nothing else holds both.
     pub fn learn(&self, p: &str, run: &Value) -> Result<Option<String>> {
         let _lake = self.lake.lock();
-        let _library = self.library.lock();
         memory::learn(&self.store, p, run)
+    }
+    pub fn guards(&self, p: &str) -> Vec<Value> {
+        let _lake = self.lake.lock();
+        memory::guards(&self.store, p).unwrap_or_default()
+    }
+    pub fn guard(&self, p: &str, id: &str, yes: bool) -> Result<Value> {
+        let _lake = self.lake.lock();
+        memory::answer_guard(&self.store, p, id, yes)
     }
     pub fn system_prompt(self: &Arc<Self>, p: &str, chat: &Value, lean: bool) -> Result<String> {
         if assistant::is(self, p) {
@@ -169,7 +173,9 @@ impl Core {
         if !managed || chat["factory"].is_null() {
             parts.push(chat::REPLY_NOTE.into());
         }
-        parts.push(integrations::lookup(p).into());
+        // A run's copy has neither the code graph nor the tasks.
+        let station = chat["station"] == true;
+        parts.push(integrations::lookup(if station { "" } else { p }).into());
         let step = self
             .store
             .list_steps(p)?
@@ -190,7 +196,10 @@ impl Core {
                 parts.push(prompt);
             }
         }
-        if let Some(id) = chat["beadId"].as_str().filter(|s| !s.is_empty()) {
+        if let Some(id) = chat["beadId"]
+            .as_str()
+            .filter(|s| !s.is_empty() && !station)
+        {
             ensure!(ready, "Enable Beads before continuing a linked chat.");
             beads::check_id(id)?;
             parts.push(format!(
@@ -261,33 +270,30 @@ impl Core {
             }
             "renameChat" => self.store.rename_chat(p, id()?, string(args, 1)?)?,
             "deleteChat" => {
-                ensure!(
-                    !factory::busy(self, p),
-                    "Stop Factory before deleting a chat."
-                );
-                self.store.get_chat(p, id()?)?;
+                let chat = self.store.get_chat(p, id()?)?;
+                if let Some(chat) = &chat {
+                    ensure!(
+                        !factory::busy(self, p, chat),
+                        "Stop Factory before deleting a chat."
+                    );
+                }
                 self.chat.stop(id()?);
                 self.store.delete_chat(p, id()?)?;
+                if let Some(chat) = &chat {
+                    factory::forget(self, p, chat);
+                }
             }
             "sendMessage" | "handoffChat" | "decideBuild" => {
+                // Runs work in their own copies, so only their own chats have to wait.
+                let chat = self.store.get_chat(p, id()?)?.unwrap_or_default();
+                let working = factory::busy(self, p, &chat);
                 if method == "sendMessage" {
-                    ensure!(
-                        !factory::busy(self, p),
-                        "Wait for the active Factory station."
-                    );
-                    if factory::current(self, p)
-                        && self
-                            .store
-                            .get_chat(p, id()?)?
-                            .is_some_and(|c| c["stepId"] == "build")
-                    {
+                    ensure!(!working, "Wait for the active Factory station.");
+                    if factory::current(self, p) && chat["stepId"] == "build" {
                         bail!("Use Task contract to approve and start Build.");
                     }
                 } else if method == "handoffChat" {
-                    ensure!(
-                        !factory::busy(self, p),
-                        "Wait for a safe handoff between stations."
-                    );
+                    ensure!(!working, "Wait for a safe handoff between stations.");
                 } else {
                     ensure!(
                         arg(args, 1) != true || !factory::current(self, p),
@@ -303,7 +309,7 @@ impl Core {
             "deleteStep" => self.store.delete_step(p, id()?)?,
             "getFactory" | "simulateFactory" | "saveFactory" | "activateFactory"
             | "factoryReport" | "factoryAction" | "factoryQueue" | "factoryStop" | "listBeads"
-            | "listRuns" | "suggestRoles" => {
+            | "listRuns" | "suggestRoles" | "runProof" | "answerGuard" => {
                 return factory::dispatch(self, p, method, args);
             }
             "beadsStatus" => return beads::status(p),
@@ -398,10 +404,6 @@ impl Core {
             "buildGraph" => {
                 let mut graphs = self.graphs.lock();
                 graphs.insert(p.into(), None);
-                ensure!(
-                    !factory::busy(self, p),
-                    "Wait for the active Factory station."
-                );
                 Self::build_graph(&mut graphs, p)?;
             }
             "installHook" => {

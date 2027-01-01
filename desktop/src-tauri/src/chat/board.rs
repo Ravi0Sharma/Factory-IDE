@@ -64,7 +64,7 @@ pub fn start_build(core: &Arc<Core>, project: &str, chat: &mut Value) -> Result<
         .unwrap_or_else(|| string(&chat["agent"]));
     let build = core.store.create_chat(project, &json!({"stepId":"build","agent": agent,"beadId":bead["id"],"title":format!("Build · {}",string(&bead["title"]))}))?;
     let id = string(&build["id"]);
-    let result = send(core, project, id, &with_task("Implement the linked task as approved in triage. Follow its recorded constraints and acceptance criteria.", &bead), false)
+    let result = send(core, project, id, &with_task("Implement the linked task as approved in triage. Follow its recorded constraints and acceptance criteria.", &bead), None)
         .and_then(|(result, _)| match result["error"].as_str() { Some(e) => Err(anyhow!("{e}")), None => Ok(()) });
     if let Err(error) = result {
         core.store.delete_chat(project, id)?;

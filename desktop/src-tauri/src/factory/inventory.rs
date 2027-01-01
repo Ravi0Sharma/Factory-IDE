@@ -104,6 +104,16 @@ pub fn git(
     timeout: std::time::Duration,
     limit: usize,
 ) -> Result<(bool, Vec<u8>)> {
+    git_with(root, args, vec![], timeout, limit)
+}
+pub fn git_with(
+    root: &Path,
+    args: &[&str],
+    input: Vec<u8>,
+    timeout: std::time::Duration,
+    limit: usize,
+) -> Result<(bool, Vec<u8>)> {
+    use std::io::Write;
     use std::process::Stdio;
     let mut command = crate::chat::command("git");
     for (name, _) in std::env::vars_os() {
@@ -122,10 +132,19 @@ pub fn git(
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .current_dir(root)
-        .stdin(Stdio::null())
+        .stdin(if input.is_empty() {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+    }
     let stdout = child.stdout.take().context("Missing Git output")?;
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -150,6 +169,28 @@ pub fn git(
         .join()
         .map_err(|_| anyhow::anyhow!("Git output reader failed"))??;
     Ok((status.success(), bytes))
+}
+/// Which of these Git is told to ignore, such as build output. Tracked files never are. Without Git, none.
+pub fn ignored(root: &Path, names: &[String]) -> HashSet<String> {
+    const LIMIT: usize = 64 * 1024 * 1024;
+    if names.is_empty() {
+        return HashSet::new();
+    }
+    git_with(
+        root,
+        &["check-ignore", "-z", "--stdin"],
+        names.join("\0").into_bytes(),
+        std::time::Duration::from_secs(20),
+        LIMIT,
+    )
+    .map(|(_, bytes)| {
+        String::from_utf8_lossy(&bytes)
+            .split('\0')
+            .filter(|name| !name.is_empty())
+            .map(String::from)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 fn index(root: &Path) -> Result<BTreeMap<String, String>> {
     const LIMIT: usize = 32 * 1024 * 1024;

@@ -5,7 +5,7 @@
   if (!tauri || window.agentIde) return;
   const methods = [
     'skillReviews', 'reviewSkill', 'lake', 'handoffChat', 'saveAttachment',
-    'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns', 'suggestRoles',
+    'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns', 'suggestRoles', 'runProof', 'answerGuard',
     'chooseFolder', 'listProjects', 'removeProject', 'getSettings', 'saveSettings',
     'listAgents', 'integrations', 'chooseVault', 'openMemory', 'saveMemory', 'autoMemory', 'installHook',
     'listChats', 'createChat', 'getChat', 'renameChat', 'deleteChat', 'sendMessage', 'stopChat', 'listReplies', 'readReply',

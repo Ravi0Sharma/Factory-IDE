@@ -5,11 +5,13 @@ mod inventory;
 mod learning;
 mod outcome;
 mod policy;
+mod proof;
 mod roles;
 mod run;
 mod runs;
 #[cfg(unix)]
 mod verify;
+mod workspace;
 
 #[cfg(not(unix))]
 mod verify {
@@ -24,8 +26,23 @@ mod verify {
         _: &Value,
         _: &Path,
         _: &Cancellation,
+        _: &mut dyn FnMut(&str, &Path) -> Vec<Value>,
     ) -> Result<Vec<Value>> {
         bail!("Factory verification requires the Unix process adapter.")
+    }
+    pub fn clone(_: &Path, _: &Path, _: &[&str], _: &Cancellation) -> Result<()> {
+        bail!("Factory runs require the Unix process adapter.")
+    }
+    pub fn sandbox(
+        _: &std::ffi::OsStr,
+        _: &[PathBuf],
+        _: bool,
+        _: &str,
+    ) -> Result<std::process::Command> {
+        bail!("Factory runs require the macOS sandbox adapter.")
+    }
+    pub fn rust(_: &Path, _: &Path) -> Vec<(&'static str, PathBuf)> {
+        vec![]
     }
 }
 
@@ -149,7 +166,6 @@ fn plan(core: &Core) -> Result<bool> {
 #[derive(Default)]
 struct Cancellation {
     flag: AtomicBool,
-    task: Mutex<String>,
     #[cfg(unix)]
     process: Mutex<Option<u32>>,
 }
@@ -177,37 +193,76 @@ impl Drop for ProcessRegistration<'_> {
 fn stopped(cancel: &Cancellation) -> bool {
     cancel.flag.load(Ordering::Acquire)
 }
+struct Running {
+    root: PathBuf,
+    // The task, or nothing for work on the rules, which needs the project to itself.
+    task: String,
+    cancel: Arc<Cancellation>,
+}
 #[derive(Default)]
 pub struct Factory {
-    running: Mutex<HashMap<PathBuf, Arc<Cancellation>>>,
+    running: Mutex<Vec<Running>>,
+    files: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
     queues: Mutex<HashMap<String, Value>>,
     logs: Mutex<HashMap<PathBuf, outcome::Cached>>,
 }
 struct Operation<'a> {
     factory: &'a Factory,
-    root: PathBuf,
     cancel: Arc<Cancellation>,
 }
 impl Drop for Operation<'_> {
     fn drop(&mut self) {
-        self.factory.running.lock().remove(&self.root);
+        self.factory
+            .running
+            .lock()
+            .retain(|op| !Arc::ptr_eq(&op.cancel, &self.cancel));
     }
 }
 impl Factory {
-    fn acquire(&self, project: &str) -> Result<Operation<'_>> {
+    fn acquire(&self, project: &str, task: &str) -> Result<Operation<'_>> {
         let root = Path::new(project).canonicalize()?;
         let mut running = self.running.lock();
+        let here = running
+            .iter()
+            .filter(|op| op.root == root)
+            .collect::<Vec<_>>();
         ensure!(
-            !running.contains_key(&root),
+            here.iter()
+                .all(|op| !op.task.is_empty() && !task.is_empty() && op.task != task),
             "Another Factory operation is in progress in this workspace."
         );
+        ensure!(
+            here.len() < workspace::LIMIT,
+            "{} runs are already working in this project. Wait for one of them.",
+            workspace::LIMIT
+        );
         let cancel = Arc::new(Cancellation::default());
-        running.insert(root.clone(), cancel.clone());
+        running.push(Running {
+            root,
+            task: task.into(),
+            cancel: cancel.clone(),
+        });
         Ok(Operation {
             factory: self,
-            root,
             cancel,
         })
+    }
+    /// Held while the project's own files are copied or written by a run.
+    fn files(&self, project: &str) -> Result<Arc<Mutex<()>>> {
+        let root = Path::new(project).canonicalize()?;
+        Ok(self.files.lock().entry(root).or_default().clone())
+    }
+    /// The tasks being worked on in a project. Empty text stands for work on the rules.
+    fn working(&self, project: &str) -> Vec<String> {
+        let Ok(root) = Path::new(project).canonicalize() else {
+            return vec![];
+        };
+        self.running
+            .lock()
+            .iter()
+            .filter(|op| op.root == root)
+            .map(|op| op.task.clone())
+            .collect()
     }
 }
 fn dir(core: &Core, project: &str) -> Result<PathBuf> {
@@ -224,17 +279,13 @@ fn approval(core: &Core, project: &str) -> Result<Value> {
 pub fn current(core: &Arc<Core>, project: &str) -> bool {
     approval(core, project).map_or(true, |v| !v.is_null())
 }
-pub fn busy(core: &Arc<Core>, project: &str) -> bool {
-    Path::new(project)
-        .canonicalize()
-        .is_ok_and(|root| core.factory.running.lock().contains_key(&root))
+/// Whether the run a chat belongs to is being worked on.
+pub fn busy(core: &Arc<Core>, project: &str, chat: &Value) -> bool {
+    key(chat).is_ok_and(|key| core.factory.working(project).contains(&key))
 }
-fn quiet(core: &Arc<Core>, project: &str) -> Result<()> {
-    ensure!(
-        !busy(core, project),
-        "Another Factory operation is in progress in this workspace."
-    );
-    Ok(())
+// No more work can start until something is done.
+fn full(working: &[String]) -> bool {
+    working.len() >= workspace::LIMIT || working.iter().any(String::is_empty)
 }
 fn key(chat: &Value) -> Result<String> {
     let bead = s(&chat["beadId"]);
@@ -284,7 +335,7 @@ fn simulate(c: &Value, paths: &Value) -> Result<Value> {
     Ok(assessed)
 }
 fn configure(core: &Arc<Core>, project: &str, c: &Value, activate: bool) -> Result<Value> {
-    let _operation = core.factory.acquire(project)?;
+    let _operation = core.factory.acquire(project, "")?;
     ensure!(!plan(core)?, "Leave Plan mode before saving Factory rules.");
     let root = Path::new(project);
     config::save(root, c)?;
@@ -309,7 +360,7 @@ fn configure(core: &Arc<Core>, project: &str, c: &Value, activate: bool) -> Resu
             })
             .collect::<Vec<_>>()
             .join("\n\n");
-        ensure!(core.confirm(&format!("Approve {} checks locally?",s(&c["mode"])),&format!("{project} · {}\n\n{detail}\n\nOnly approve trusted code. Checks run in a temporary copy with your OS permissions and network access.",s(&c["cwd"]))),"Rules saved. Command approval cancelled.");
+        ensure!(core.confirm(&format!("Approve {} checks locally?",s(&c["mode"])),&format!("{project} · {}\n\n{detail}\n\nOnly approve trusted code. {}",s(&c["cwd"]),if verify::adapter() {"Agents and checks work in copies of the project. They can use the network, but only write in the copy."} else {"Checks run in a temporary copy with your OS permissions and network access."})),"Rules saved. Command approval cancelled.");
         ensure!(
             !plan(core)? && fingerprint == inventory::fingerprint(root, c)?,
             "Rules or scripts changed. Review again."
@@ -322,9 +373,15 @@ fn configure(core: &Arc<Core>, project: &str, c: &Value, activate: bool) -> Resu
     get(core, project)
 }
 fn live(core: &Core, project: &str, approved: &Value) -> Result<Value> {
-    let project = Path::new(project);
-    let snapshot = inventory::scan(project);
-    let fingerprint = inventory::fingerprint(project, &approved["config"])?;
+    live_at(core, project, Path::new(project), approved)
+}
+fn live_run(core: &Core, project: &str, t: &Value, approved: &Value) -> Result<Value> {
+    live_at(core, project, &workspace::root(t, project), approved)
+}
+// The rules always come from the project. A run that changes them in its copy is high risk, and they apply once it is in.
+fn live_at(core: &Core, project: &str, root: &Path, approved: &Value) -> Result<Value> {
+    let snapshot = inventory::scan(root);
+    let fingerprint = inventory::fingerprint(Path::new(project), &approved["config"])?;
     ensure!(
         snapshot["incomplete"] == false,
         "Incomplete file inventory. {}",
@@ -337,6 +394,15 @@ fn live(core: &Core, project: &str, approved: &Value) -> Result<Value> {
     Ok(
         json!({"version":snapshot["version"],"fingerprint":fingerprint,"snapshot":snapshot,"plan":plan(core)?}),
     )
+}
+// For lists: nobody else writes in a run's copy, so its files are not read again each time.
+fn known(core: &Core, project: &str, t: &Value, approved: &Value) -> Result<Value> {
+    let fingerprint = inventory::fingerprint(Path::new(project), &approved["config"])?;
+    ensure!(
+        fingerprint == s(&approved["fingerprint"]),
+        "Factory rules or npm scripts changed. Review and activate again."
+    );
+    Ok(json!({"version":t["run"]["version"],"fingerprint":fingerprint,"plan":plan(core)?}))
 }
 fn gate(t: &Value, state: &Value) -> Value {
     if t.is_null() {
@@ -355,11 +421,13 @@ pub fn assert_ready(core: &Arc<Core>, project: &str, id: &str) -> Result<()> {
     if approved.is_null() {
         return Ok(());
     }
-    quiet(core, project)?;
-    let g = gate(
-        &task(core, project, &json!({"beadId":id}))?,
-        &live(core, project, &approved)?,
+    let chat = json!({"beadId":id});
+    ensure!(
+        !busy(core, project, &chat),
+        "Another Factory operation is in progress in this workspace."
     );
+    let t = task(core, project, &chat)?;
+    let g = gate(&t, &live_run(core, project, &t, &approved)?);
     ensure!(
         g["ready"] == true,
         "{}",
@@ -375,11 +443,7 @@ fn list(core: &Core, project: &str) -> Result<Value> {
     if approved.is_null() {
         return Ok(json!(rows));
     }
-    let state = if rows.iter().any(|r| r["column"] == "ready") {
-        live(core, project, &approved)
-    } else {
-        Ok(Value::Null)
-    };
+    let mut state = None;
     for row in &mut rows {
         let t = task(core, project, &json!({"beadId":row["id"]}))?;
         if !t.is_null() {
@@ -405,7 +469,11 @@ fn list(core: &Core, project: &str) -> Result<Value> {
         if row["column"] != "ready" {
             continue;
         }
-        let g = match &state {
+        let own = truth(&t["run"]["copy"]).then(|| known(core, project, &t, &approved));
+        let g = match own
+            .as_ref()
+            .unwrap_or_else(|| state.get_or_insert_with(|| live(core, project, &approved)))
+        {
             Ok(state) => gate(&t, state),
             Err(e) => json!({"reason":e.to_string()}),
         };
@@ -432,18 +500,23 @@ fn inspect(core: &Arc<Core>, project: &str, id: &str) -> Result<Value> {
         task(core, project, &lookup(core, project, id)?)?
     };
     let c = &approved["config"];
-    let mut report = json!({"mode":c["mode"],"busy":busy(core,project),"defaults":c["taskBudget"]});
+    let working = core.factory.working(project);
+    let own = if t.is_null() { String::new() } else { key(&t)? };
+    let mut report = json!({"mode":c["mode"],"busy":working.contains(&own)||full(&working),"running":working.contains(&own),"defaults":c["taskBudget"],"checks":c["checks"].as_object().map(|c|c.keys().collect::<Vec<_>>())});
     if let Some(q) = core.factory.queues.lock().get(project) {
         report["queue"] = q["active"].clone();
     }
     if t.is_null() {
         return Ok(report);
     }
-    report["decision"] = match live(core, project, &approved) {
+    report["decision"] = match live_run(core, project, &t, &approved) {
         Ok(state) => gate(&t, &state),
         Err(e) => json!({"reason":e.to_string(),"ready":false}),
     };
-    for k in ["run", "pending", "next", "edits", "queued"] {
+    report["proof"] = json!(proof::list(&t["run"]));
+    for k in [
+        "run", "pending", "next", "edits", "queued", "landed", "putBack",
+    ] {
         if let Some(v) = t.get(k) {
             report[k] = v.clone();
         }
@@ -451,12 +524,78 @@ fn inspect(core: &Arc<Core>, project: &str, id: &str) -> Result<Value> {
     report["chatId"] = t["id"].clone();
     Ok(report)
 }
+const BUILD: &str = concat!(
+    "You work in your own copy of the project. Edit the files there directly, run the checks, and start the product to see that the change works. You cannot write anywhere else.\n",
+    "Change only files the contract allows. Anything else is put back. Make the smallest change that meets the goal.\n",
+    "Follow TESTING.md if there is one. Save what proves the change, such as pictures of the result, in the folder $AGENTIDE_PROOF (png, jpg, txt, md or json). Passing tests alone prove little.\n",
+    "If the same step fails twice, stop and describe what blocks you.\n",
+    "End with what you changed, how you proved it and one weakness in your solution."
+);
+const REVIEW: &str = concat!(
+    "You did not build this. You work in a throwaway copy, so run the product and the checks yourself and try to break it: empty data, wrong input, a double click, two things at once. Follow TESTING.md if there is one. ",
+    "Measure for yourself and never repeat a number from the builder. Save pictures and output in the folder $AGENTIDE_PROOF. ",
+    "Every problem needs the command you ran, what happened and what should have happened. No remarks on style or possible future risks. Finding nothing is a valid answer. List what you did not check."
+);
+/// Whether an agent can be given real tools, because something keeps it inside its own copy.
+fn tools(agent: &str) -> bool {
+    agent == "codex" || verify::adapter()
+}
+/// Keeps an agent's process inside its copy. Codex brings its own sandbox, and sandboxes cannot be nested.
+pub fn confine(
+    command: std::process::Command,
+    agent: &str,
+    place: &crate::chat::Place,
+) -> Result<std::process::Command> {
+    let mut confined = if agent == "codex" || !verify::adapter() {
+        command
+    } else {
+        let mut folders = vec![place.scratch.clone()];
+        if place.write {
+            folders.push(place.dir.clone());
+        }
+        // Only where the agent keeps its sessions. Settings, hooks and skills would also apply outside this run.
+        let own = match agent {
+            "gemini" => &[".gemini/tmp"][..],
+            _ => &[
+                ".claude/projects",
+                ".claude/session-env",
+                ".claude/shell-snapshots",
+            ],
+        };
+        let rules = own
+            .iter()
+            .map(|dir| {
+                format!(r#" (allow file-write* (subpath (string-append (param "HOME") "/{dir}")))"#)
+            })
+            .collect::<String>();
+        let mut outer = verify::sandbox(command.get_program(), &folders, true, &rules)?;
+        for (name, value) in command.get_envs() {
+            if let Some(value) = value {
+                outer.env(name, value);
+            }
+        }
+        outer
+    };
+    for name in ["TMPDIR", "CLAUDE_CODE_TMPDIR"] {
+        confined.env(name, &place.scratch);
+    }
+    confined
+        .env("AGENTIDE_PROOF", place.scratch.join("proof"))
+        .env("npm_config_cache", place.scratch.join("npm"))
+        .envs(verify::rust(&place.dir, &place.scratch));
+    Ok(confined)
+}
 pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
     if approval(core, project)?.is_null() {
         return Ok(String::new());
     }
     let t = task(core, project, chat)?;
-    let base = "Factory manages the board. Stay read-only. Never change task status, write files or execute project scripts.";
+    let working = ["build", "review"].contains(&s(&t["pending"])) && tools(s(&chat["agent"]));
+    let base = if working {
+        "Factory manages the board. Never change task status, commit or push."
+    } else {
+        "Factory manages the board. Stay read-only. Never change task status, write files or execute project scripts."
+    };
     if t.is_null() {
         return Ok(format!(
             "{base} Clarify the task and suggest scope and acceptance criteria for a contract."
@@ -464,10 +603,16 @@ pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
     }
     let r = &t["run"];
     let policy = match s(&t["pending"]) {
+        "build" if working => BUILD,
         "build" => edits::INSTRUCTIONS,
         "review" => &format!(
-            "{} Report only problems you can point to. End with [[approved]] or [[changes-needed]] on a separate line.",
-            roles::instructions(s(&r["reviewing"]))
+            "{} {} End with [[approved]] or [[changes-needed]] on a separate line.",
+            roles::instructions(s(&r["reviewing"])),
+            if working {
+                REVIEW
+            } else {
+                "Report only problems you can point to."
+            }
         ),
         _ => "Propose a short implementation plan with testable milestones.",
     };
@@ -496,6 +641,9 @@ pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
         }
         if r["graph"]["partial"] == true {
             summary["callersIncomplete"] = json!(true);
+        }
+        if truth(&r["contract"]["measure"]) {
+            summary["measureBefore"] = r["before"].clone();
         }
         summary["results"] = json!(
             arr(&r["results"])
@@ -539,7 +687,11 @@ fn contract(
             })
             && arr(&input["roles"])
                 .iter()
-                .all(|role| roles::IDS.contains(&s(role))),
+                .all(|role| roles::IDS.contains(&s(role)))
+            && (input["measure"].is_null()
+                || (c["checks"].get(s(&input["measure"]["check"])).is_some()
+                    && ["atMost", "atLeast"].contains(&s(&input["measure"]["goal"]))
+                    && input["measure"]["value"].is_number())),
         "Specify goal, allowed project paths and evidence for each acceptance criterion."
     );
     let mut t = task(core, project, chat)?;
@@ -549,6 +701,14 @@ fn contract(
             t["beadId"] = bead.clone();
         }
     }
+    if truth(&t["landed"]) {
+        // The change is in the project, so the next one starts from a new copy.
+        for k in ["landed", "copy", "baseline", "edits", "putBack"] {
+            t[k] = Value::Null;
+        }
+        t["run"]["landed"] = Value::Null;
+        t["run"]["before"] = Value::Null;
+    }
     if t["run"].is_null() {
         t["run"] = run::new(input, c)?;
     } else {
@@ -556,7 +716,7 @@ fn contract(
     }
     t["id"] = chat["id"].clone();
     t["approval"] = approved["fingerprint"].clone();
-    for k in ["pending", "block", "plan", "earlier"] {
+    for k in ["pending", "block", "plan", "earlier", "yes"] {
         t[k] = Value::Null;
     }
     t["queued"] = json!(c["mode"] == "Autonomous");
@@ -582,6 +742,7 @@ fn agent_turn(
     t: &mut Value,
     c: &Value,
     stage: &str,
+    dir: &Path,
     cancel: &Cancellation,
 ) -> Result<String> {
     let id = s(&t["id"]).to_owned();
@@ -592,7 +753,7 @@ fn agent_turn(
     }
     let agent = node["agent"].as_str().unwrap_or(s(&t["agent"]));
     ensure!(
-        c["mode"] != "Autonomous" || agent == "codex",
+        c["mode"] != "Autonomous" || tools(agent),
         "Queue paused. This CLI has no enforced read-only adapter."
     );
     // Every role starts fresh, so it does not lean on what Build or another role concluded.
@@ -622,7 +783,23 @@ fn agent_turn(
         _ if truth(&r["feedback"]) => "Repair the reported failure.",
         _ => "Implement the approved plan.",
     };
-    let result = crate::chat::station(core, project, &id, text, &cancel.flag)?;
+    let scratch = tempfile::Builder::new().prefix("agentide-run-").tempdir()?;
+    let place = crate::chat::Place {
+        dir: dir.into(),
+        write: stage != "plan" && tools(agent),
+        scratch: scratch.path().canonicalize()?,
+    };
+    let proof = place.scratch.join("proof");
+    fs::create_dir(&proof)?;
+    let result = crate::chat::station(core, project, &id, text, &place, &cancel.flag)?;
+    let from = if stage == "review" {
+        s(&t["run"]["reviewing"]).to_owned()
+    } else {
+        stage.to_owned()
+    };
+    for item in proof::keep(core, project, &key(t)?, &from, &proof) {
+        push(&mut t["run"]["proof"], item);
+    }
     let saved = lookup(core, project, &id)?;
     let messages = arr(&saved["messages"]).get(start..).unwrap_or_default();
     // Without a new message nothing was sent, and the context is from an earlier turn.
@@ -669,67 +846,93 @@ fn build(
     cancel: &Cancellation,
 ) -> Result<()> {
     let c = &approved["config"];
-    if t["baseline"].is_null() {
-        t["baseline"] = before["snapshot"].clone();
-    }
-    let agent = node(c, "build")["agent"]
-        .as_str()
-        .or(t["agent"].as_str())
-        .map(str::to_owned);
-    let enforced = if let Some(agent) = agent {
-        agent == "codex"
-    } else {
-        lookup(core, project, s(&t["id"]))?["agent"] == "codex"
+    let work = workspace::root(t, project);
+    let agent = match node(c, "build")["agent"].as_str().or(t["agent"].as_str()) {
+        Some(agent) => agent.to_owned(),
+        None => s(&lookup(core, project, s(&t["id"]))?["agent"]).to_owned(),
     };
-    run::begin_build(&mut t["run"], c, plan(core)?, enforced)?;
+    run::begin_build(&mut t["run"], c, plan(core)?, tools(&agent))?;
+    t["run"]["proof"] = json!([]);
+    for k in ["yes", "putBack"] {
+        t[k] = Value::Null;
+    }
     save(core, project, t)?;
+    let mut contract = t["run"]["contract"].clone();
+    contract["protected"] = json!(
+        arr(&contract["protected"])
+            .iter()
+            .chain(arr(&c["protected"]))
+            .collect::<Vec<_>>()
+    );
     let result = (|| -> Result<()> {
-        let reply = agent_turn(core, project, t, c, "build", cancel)?;
+        if truth(&contract["measure"]) && t["run"]["before"].is_null() {
+            t["run"]["before"] = before_build(core, project, t, c, &work, before, cancel)?;
+            save(core, project, t)?;
+        }
+        let reply = agent_turn(core, project, t, c, "build", &work, cancel)?;
         t["fix"] = json!(learning::prose(&reply));
-        let state = live(core, project, approved)?;
+        live(core, project, approved)?;
         ensure!(
-            state["version"] == before["version"] && !stopped(cancel) && !plan(core)?,
+            !stopped(cancel) && !plan(core)?,
             "Workspace or permission changed during Build."
         );
-        ensure!(run::budget(&t["run"]).is_empty(), "Task budget exhausted.");
-        let mut contract = t["run"]["contract"].clone();
-        contract["protected"] = json!(
-            arr(&contract["protected"])
-                .iter()
-                .chain(arr(&c["protected"]))
-                .collect::<Vec<_>>()
-        );
-        let edits = edits::apply(Path::new(project), &contract, &reply)?;
-        for edit in edits {
-            push(&mut t["edits"], edit);
+        if !tools(&agent) {
+            edits::apply(&work, &contract, &reply)?;
         }
-        core.refresh_graph(project);
         Ok(())
     })();
-    let after = inventory::scan(Path::new(project));
+    let outside = workspace::tidy(project, t, &contract)?;
+    if !outside.is_empty() {
+        t["putBack"] = json!(outside);
+    }
+    assess(project, t, approved, result.is_ok());
+    result
+}
+// What a contract wants to improve, measured the same way before and after.
+fn before_build(
+    core: &Core,
+    project: &str,
+    t: &Value,
+    c: &Value,
+    work: &Path,
+    state: &Value,
+    cancel: &Cancellation,
+) -> Result<Value> {
+    let check = s(&t["run"]["contract"]["measure"]["check"]);
+    let mut r = t["run"].clone();
+    r["assessment"] = json!({"checks":[check]});
+    r["version"] = state["version"].clone();
+    r["fingerprint"] = state["fingerprint"].clone();
+    let log = dir(core, project)?.join("logs").join(key(t)?);
+    let results = verify::checks(core, work, &r, c, &log, cancel, &mut |_, _| vec![])?;
+    let value = results[0]["measure"].clone();
+    ensure!(
+        value.is_number(),
+        "{check} did not print a line such as \"agentide-measure 0.8\", so there is nothing to compare with. {}",
+        s(&results[0]["summary"])
+    );
+    Ok(value)
+}
+// Looks at what the run has changed so far, and decides risk, checks and who reviews.
+fn assess(project: &str, t: &mut Value, approved: &Value, ok: bool) {
+    let c = &approved["config"];
+    let work = workspace::root(t, project);
+    let after = inventory::scan(&work);
     let delta = inventory::compare(&t["baseline"], &after);
     let contract = &t["run"]["contract"];
     let mut assessment = policy::assess(c, arr(&delta["changes"]), &delta, Some(contract));
-    let graph = graph::neighbors(Path::new(project), &after, &delta["changes"]);
-    roles::choose(
-        Path::new(project),
-        c,
-        contract,
-        &after,
-        &delta,
-        &graph,
-        &mut assessment,
-    );
+    let graph = graph::neighbors(&work, &after, &delta["changes"]);
+    roles::choose(&work, c, contract, &after, &delta, &graph, &mut assessment);
+    t["edits"] = workspace::edits(t, &delta["changes"]);
     t["run"]["graph"] = graph;
     run::finish_build(
         &mut t["run"],
-        result.is_ok(),
+        ok,
         &delta["changes"],
         &after["version"],
         &approved["fingerprint"],
         assessment,
     );
-    result
 }
 fn cost(core: &Core, project: &str, id: &str) -> Result<Option<f64>> {
     Ok(lookup(core, project, id)?["costUsd"].as_f64())
@@ -753,8 +956,22 @@ fn review(
         save(core, project, t)?;
         changed(core, &id);
         let (tokens, usd) = (n(&t["run"]["reviewTokens"]), cost(core, project, &id)?);
-        let reply = agent_turn(core, project, t, &approved["config"], "review", cancel)?;
-        let after = live(core, project, approved)?;
+        // Nothing a reviewer does in its copy is kept, so it can run and change whatever it likes.
+        let throwaway = tempfile::Builder::new()
+            .prefix("agentide-review-")
+            .tempdir()?;
+        let dir = throwaway.path().canonicalize()?.join("project");
+        verify::clone(&workspace::root(t, project), &dir, &[], cancel)?;
+        let reply = agent_turn(
+            core,
+            project,
+            t,
+            &approved["config"],
+            "review",
+            &dir,
+            cancel,
+        )?;
+        let after = live_run(core, project, t, approved)?;
         ensure!(
             before["version"] == after["version"],
             "Read-only station changed the workspace. Review changes."
@@ -766,7 +983,8 @@ fn review(
         said.push(verdict);
     }
     t["run"]["reviewing"] = Value::Null;
-    run::review(&mut t["run"], &live(core, project, approved)?, &said)
+    let state = live_run(core, project, t, approved)?;
+    run::review(&mut t["run"], &state, &said)
 }
 fn stage(
     core: &Arc<Core>,
@@ -801,6 +1019,13 @@ fn stage(
             crate::beads::move_bead(project, id, column, "review")?;
         }
     }
+    let made;
+    let mut state = state;
+    if ["plan", "build"].contains(&station) && !workspace::exists(t) {
+        workspace::create(core, project, t, cancel)?;
+        made = live_run(core, project, t, approved)?;
+        state = &made;
+    }
     // Once per contract, so that the instructions stay the same between turns.
     if ["plan", "build"].contains(&station) && t["earlier"].is_null() {
         t["earlier"] = json!(learning::earlier(core, project, t).unwrap_or_default());
@@ -815,8 +1040,9 @@ fn stage(
             "build" => build(core, project, t, approved, state, cancel)?,
             "review" => review(core, project, t, approved, state, cancel)?,
             "plan" => {
-                let reply = agent_turn(core, project, t, c, station, cancel)?;
-                let after = live(core, project, approved)?;
+                let dir = workspace::root(t, project);
+                let reply = agent_turn(core, project, t, c, station, &dir, cancel)?;
+                let after = live_run(core, project, t, approved)?;
                 ensure!(
                     state["version"] == after["version"],
                     "Read-only station changed the workspace. Review changes."
@@ -826,20 +1052,26 @@ fn stage(
             "risk" => run::accept_risk(&mut t["run"]),
             "verify" => {
                 let log = dir(core, project)?.join("logs").join(key(t)?);
+                let (root, id) = (workspace::root(t, project), key(t)?);
                 run::verify(
                     core,
-                    Path::new(project),
+                    &root,
                     &mut t["run"],
                     c,
                     &log,
                     cancel,
                     state,
+                    &mut |check, found| proof::keep(core, project, &id, check, found),
                 )?;
             }
-            "human" => run::approve(&mut t["run"], state)?,
+            "human" => {
+                run::approve(&mut t["run"], state)?;
+                // The same yes puts the change in the project.
+                t["yes"] = json!(true);
+            }
             _ => bail!("Unknown Factory station."),
         }
-        t["next"] = run::gate(&t["run"], &live(core, project, approved)?)["next"].clone();
+        t["next"] = run::gate(&t["run"], &live_run(core, project, t, approved)?)["next"].clone();
         Ok(())
     })();
     if let Err(e) = &outcome {
@@ -849,6 +1081,46 @@ fn stage(
     run::stop_clock(&mut t["run"]);
     save(core, project, t)?;
     outcome
+}
+// Puts an approved change in the project, or sends it back to be verified or merged when the project has moved on.
+fn land(
+    core: &Arc<Core>,
+    project: &str,
+    t: &mut Value,
+    approved: &Value,
+    state: &Value,
+) -> Result<()> {
+    let g = gate(t, state);
+    ensure!(g["next"] == "land", "{}", s(&g["reason"]));
+    let bead = t["beadId"].as_str().filter(|s| !s.is_empty());
+    let title = bead
+        .and_then(|id| crate::beads::find(project, id).ok())
+        .and_then(|bead| bead["title"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| s(&t["run"]["contract"]["goal"]).to_owned());
+    match workspace::land(core, project, t, &approved["config"], &title)? {
+        workspace::Landing::Done(done) => {
+            run::landed(&mut t["run"], &done);
+            t["landed"] = done;
+            t["copy"] = Value::Null;
+            t["next"] = json!("ready");
+            save(core, project, t)?;
+            core.refresh_graph(project);
+        }
+        workspace::Landing::Moved => {
+            assess(project, t, approved, true);
+            t["next"] = json!("verify");
+            save(core, project, t)?;
+        }
+        workspace::Landing::Conflict(files) => {
+            assess(project, t, approved, true);
+            t["yes"] = Value::Null;
+            run::conflict(&mut t["run"], &files);
+            t["next"] = json!("build");
+            save(core, project, t)?;
+        }
+    }
+    changed(core, s(&t["id"]));
+    Ok(())
 }
 fn advance(
     core: &Arc<Core>,
@@ -861,9 +1133,24 @@ fn advance(
 ) -> Result<()> {
     let assisted = approved["config"]["mode"] == "Assisted";
     loop {
-        let state = live(core, project, approved)?;
+        let state = live_run(core, project, t, approved)?;
         let next = s(&t["next"]).to_owned();
         ensure!(!plan(core)? && !stopped(cancel), "Factory paused.");
+        if next == "land" {
+            if action == "land" {
+                ensure!(
+                    &state["version"] == version,
+                    "The reviewed change has expired."
+                );
+                t["yes"] = json!(true);
+            }
+            if t["yes"] != true {
+                break;
+            }
+            land(core, project, t, approved, &state)?;
+            action = "";
+            continue;
+        }
         if next == "ready" {
             let g = gate(t, &state);
             ensure!(g["ready"] == true, "{}", s(&g["reason"]));
@@ -927,8 +1214,7 @@ fn execute(
     let approved = approval(core, project)?;
     ensure!(!approved.is_null(), "Activate Factory first.");
     let result = (|| -> Result<Value> {
-        let operation = core.factory.acquire(project)?;
-        *operation.cancel.task.lock() = key(chat)?;
+        let operation = core.factory.acquire(project, &key(chat)?)?;
         ensure!(!plan(core)?, "Leave Plan mode before starting Factory.");
         live(core, project, &approved)?;
         if action == "contract" {
@@ -942,6 +1228,9 @@ fn execute(
             }
             contract(core, project, chat, data, &approved)?;
             if approved["config"]["mode"] != "Factory" {
+                if approved["config"]["autoStart"] == true {
+                    resume(core, project);
+                }
                 return Ok(json!({"ok":true}));
             }
         }
@@ -951,7 +1240,7 @@ fn execute(
             "Open the task chat and review its contract."
         );
         let ask = action == "role" && t["next"] == "human";
-        let reject = action == "reject" && ["risk", "human"].contains(&s(&t["next"]));
+        let reject = action == "reject" && ["risk", "human", "land"].contains(&s(&t["next"]));
         if action != "contract" {
             ensure!(
                 (reject || ask || t["next"] == action) && !truth(&t["block"]),
@@ -963,7 +1252,7 @@ fn execute(
             );
         }
         if reject || ask {
-            let state = live(core, project, &approved)?;
+            let state = live_run(core, project, &t, &approved)?;
             ensure!(
                 state["version"] == data["version"],
                 "The reviewed change has expired."
@@ -1000,6 +1289,43 @@ fn execute(
     changed(core, s(&chat["id"]));
     result
 }
+// The next task that is approved for the queue and not already started.
+fn queued(
+    core: &Core,
+    project: &str,
+    q: &Value,
+    started: &HashSet<String>,
+) -> Result<Option<Value>> {
+    let mut tasks = vec![];
+    for chat in core.store.list_chats(project)? {
+        let t = task(core, project, &chat)?;
+        if t["queued"] == true && t["id"] == chat["id"] && !started.contains(&key(&chat)?) {
+            tasks.push(chat);
+        }
+    }
+    let rows = if tasks.iter().any(|t| truth(&t["beadId"])) {
+        crate::beads::list(project)?
+    } else {
+        vec![]
+    };
+    let candidates = tasks
+        .into_iter()
+        .map(|chat| {
+            let bead = truth(&chat["beadId"]);
+            let mut row = rows
+                .iter()
+                .find(|b| b["id"] == chat["beadId"])
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            row["approved"] = json!(!bead || truth(&row["column"]));
+            row["chat"] = chat;
+            row
+        })
+        .collect::<Vec<_>>();
+    Ok(run::next_task(q, &candidates).map(|row| row["chat"].clone()))
+}
+// The queue as a whole may use as much as this many tasks.
+const QUEUE: u64 = 5;
 fn queue(core: &Arc<Core>, project: &str, enable: bool) -> Result<Value> {
     if !enable {
         if let Some(q) = core.factory.queues.lock().get_mut(project) {
@@ -1008,7 +1334,6 @@ fn queue(core: &Arc<Core>, project: &str, enable: bool) -> Result<Value> {
         }
         return Ok(json!({"ok":true}));
     }
-    quiet(core, project)?;
     let approved = approval(core, project)?;
     ensure!(
         verify::adapter(),
@@ -1018,6 +1343,7 @@ fn queue(core: &Arc<Core>, project: &str, enable: bool) -> Result<Value> {
         approved["config"]["mode"] == "Autonomous" && !plan(core)?,
         "Activate Autonomous and leave Plan mode."
     );
+    let parallel = approved["config"]["parallel"].as_u64().unwrap_or(1) as usize;
     {
         let mut queues = core.factory.queues.lock();
         ensure!(
@@ -1025,66 +1351,140 @@ fn queue(core: &Arc<Core>, project: &str, enable: bool) -> Result<Value> {
             "Another Factory operation is in progress in this workspace."
         );
         let budget = &approved["config"]["taskBudget"];
-        queues.insert(project.into(),json!({"mode":"Autonomous","active":true,"tokens":0,"startedAt":now(),"maxTokens":budget["maxTokens"],"maxMinutes":budget["maxMinutes"]}));
+        queues.insert(project.into(),json!({"mode":"Autonomous","active":true,"tokens":0,"startedAt":now(),"maxTokens":n(&budget["maxTokens"])*QUEUE,"maxMinutes":n(&budget["maxMinutes"])*QUEUE}));
     }
-    let result = (|| -> Result<Value> {
+    let pause = || {
+        if let Some(q) = core.factory.queues.lock().get_mut(project) {
+            q["paused"] = json!(true);
+        }
+    };
+    let result = std::thread::scope(|scope| -> Result<Value> {
+        let (done, finished) = std::sync::mpsc::channel();
+        let mut started = HashSet::new();
+        let (mut working, mut failures) = (0, 0);
+        let mut problem = None;
         loop {
-            let q = core
-                .factory
-                .queues
-                .lock()
-                .get(project)
-                .cloned()
-                .unwrap_or_default();
-            if q["active"] != true || q["paused"] == true || plan(core)? {
+            while working < parallel {
+                let q = core
+                    .factory
+                    .queues
+                    .lock()
+                    .get(project)
+                    .cloned()
+                    .unwrap_or_default();
+                if q["active"] != true || q["paused"] == true || plan(core)? {
+                    break;
+                }
+                // A person may have started runs of their own meanwhile. The queue then waits for its next turn.
+                if full(&core.factory.working(project)) {
+                    break;
+                }
+                let Some(chat) = queued(core, project, &q, &started)? else {
+                    break;
+                };
+                started.insert(key(&chat)?);
+                working += 1;
+                let done = done.clone();
+                scope.spawn(move || {
+                    let result = execute(core, project, &chat, "plan", &Value::Null)
+                        .and_then(|_| task(core, project, &chat));
+                    let _ = done.send(result);
+                });
+            }
+            if working == 0 {
                 break;
             }
-            let mut tasks = vec![];
-            for chat in core.store.list_chats(project)? {
-                let t = task(core, project, &chat)?;
-                if t["queued"] == true && t["id"] == chat["id"] {
-                    tasks.push(chat);
+            let result = finished.recv()?;
+            working -= 1;
+            match result {
+                Ok(t) => {
+                    failures = 0;
+                    // Something is wrong with the machine or the rules, so the next task would meet it too.
+                    if arr(&t["run"]["results"])
+                        .iter()
+                        .any(|r| ["environment", "timeout", "missing"].contains(&s(&r["status"])))
+                    {
+                        pause();
+                    }
+                }
+                Err(e) => {
+                    failures += 1;
+                    if failures >= 2 {
+                        pause();
+                    }
+                    problem = Some(e);
                 }
             }
-            let rows = if tasks.iter().any(|t| truth(&t["beadId"])) {
-                crate::beads::list(project)?
-            } else {
-                vec![]
-            };
-            let candidates = tasks
-                .into_iter()
-                .map(|chat| {
-                    let bead = truth(&chat["beadId"]);
-                    let mut row = rows
-                        .iter()
-                        .find(|b| b["id"] == chat["beadId"])
-                        .cloned()
-                        .unwrap_or_else(|| json!({}));
-                    row["approved"] = json!(!bead || truth(&row["column"]));
-                    row["chat"] = chat;
-                    row
-                })
-                .collect::<Vec<_>>();
-            let Some(candidate) = run::next_task(&q, &candidates) else {
-                break;
-            };
-            let chat = &candidate["chat"];
-            execute(core, project, chat, "plan", &Value::Null)?;
-            let t = task(core, project, chat)?;
-            if arr(&t["run"]["results"])
-                .iter()
-                .any(|r| ["environment", "timeout", "missing"].contains(&s(&r["status"])))
-                && let Some(q) = core.factory.queues.lock().get_mut(project)
-            {
-                q["paused"] = json!(true);
-            }
         }
-        Ok(json!({"ok":true}))
-    })();
+        problem.map_or_else(|| Ok(json!({"ok":true})), Err)
+    });
     if let Some(q) = core.factory.queues.lock().get_mut(project) {
         q["active"] = json!(false);
     }
     result
+}
+/// Starts the queue by itself when the rules allow it and something waits. An approved contract and the start of the app are what triggers it.
+pub fn resume(core: &Arc<Core>, project: &str) {
+    let waits = || -> Result<bool> {
+        let approved = approval(core, project)?;
+        if approved["config"]["autoStart"] != true
+            || approved["config"]["mode"] != "Autonomous"
+            || live(core, project, &approved).is_err()
+        {
+            return Ok(false);
+        }
+        Ok(runs::tasks(core, project)?
+            .values()
+            .any(|t| t.as_ref().is_ok_and(|t| t["queued"] == true)))
+    };
+    if waits().unwrap_or(false) {
+        let (core, project) = (core.clone(), project.to_owned());
+        std::thread::spawn(move || {
+            // An active queue takes the task by itself.
+            let _ = queue(&core, &project, true);
+            core.emit(json!({"type":"factory"}));
+        });
+    }
+}
+/// Called when a chat is deleted. The run it held is gone with it, unless the change is already in the project.
+pub fn forget(core: &Core, project: &str, chat: &Value) {
+    if let Ok(mut t) = task(core, project, chat)
+        && t["id"] == chat["id"]
+        && !t.is_null()
+    {
+        workspace::forget(core, project, &t);
+        if truth(&t["copy"]) {
+            t["copy"] = Value::Null;
+            t["queued"] = json!(false);
+            t["block"] =
+                json!("The chat of this run was deleted. Approve a contract to start over.");
+            for k in ["baseline", "edits"] {
+                t[k] = Value::Null;
+            }
+            let _ = save(core, project, &t);
+        }
+    }
+}
+// Yes prepares a chat with a contract to approve. Nothing is built before that.
+fn answer_guard(core: &Arc<Core>, project: &str, id: &str, yes: bool) -> Result<Value> {
+    let guard = core.guard(project, id, yes)?;
+    if !yes {
+        return Ok(json!({"ok":true}));
+    }
+    let mut chat = core.store.create_chat(
+        project,
+        &json!({"title":format!("Guard · {}", s(&guard["title"]))}),
+    )?;
+    let mut done = vec![json!(
+        "The guard fails on the old mistake and passes on the code as it is"
+    )];
+    if !approval(core, project)?["config"]["checks"]["unit"].is_null() {
+        done.push(json!({"check":"unit"}));
+    }
+    chat["contract"] =
+        json!({"goal":guard["goal"],"scope":guard["files"],"protected":[],"done_when":done});
+    core.store.save_chat(project, &mut chat)?;
+    Ok(json!({"chatId":chat["id"]}))
 }
 pub fn dispatch(core: &Arc<Core>, project: &str, method: &str, args: &[Value]) -> Result<Value> {
     let arg = |i| args.get(i).unwrap_or(&Value::Null);
@@ -1104,16 +1504,23 @@ pub fn dispatch(core: &Arc<Core>, project: &str, method: &str, args: &[Value]) -
         ),
         "factoryQueue" => queue(core, project, truth(arg(0))),
         "factoryStop" => {
-            if let Some(op) = core
-                .factory
-                .running
-                .lock()
-                .get(&Path::new(project).canonicalize()?)
-            {
-                op.stop();
+            let root = Path::new(project).canonicalize()?;
+            let task = match s(arg(0)) {
+                "" => None,
+                id => Some(key(&lookup(core, project, id)?)?),
+            };
+            for op in core.factory.running.lock().iter() {
+                if op.root == root && task.as_ref().is_none_or(|task| *task == op.task) {
+                    op.cancel.stop();
+                }
             }
             Ok(json!({"ok":true}))
         }
+        "runProof" => {
+            let t = task(core, project, &lookup(core, project, s(arg(0)))?)?;
+            proof::open(core, project, &t, s(arg(1)))
+        }
+        "answerGuard" => answer_guard(core, project, s(arg(0)), truth(arg(1))),
         "listBeads" => list(core, project),
         "listRuns" => runs::list(core, project),
         "suggestRoles" => Ok(roles::for_scope(arg(0))),
@@ -1126,8 +1533,8 @@ pub fn stop_all(core: &Arc<Core>) {
         q["active"] = json!(false);
         q["paused"] = json!(true);
     }
-    for op in core.factory.running.lock().values() {
-        op.stop();
+    for op in core.factory.running.lock().iter() {
+        op.cancel.stop();
     }
 }
 

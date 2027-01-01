@@ -16,7 +16,7 @@ fn limits(contract: &Value, c: &Value) -> Result<Value> {
             .min(budget[k].as_u64().unwrap_or(u64::MAX))
     };
     Ok(
-        json!({"minutes":cap(&c["taskBudget"]["maxMinutes"],"max_minutes",30),"tokens":cap(&c["taskBudget"]["maxTokens"],"max_tokens",60000),"reviewTokens":c["taskBudget"]["maxReviewTokens"].as_u64().or(c["taskBudget"]["maxTokens"].as_u64()).unwrap_or(60000),"attempts":cap(&c["maxRepairAttempts"],"max_retries",3).min(3),"repeat":c["pauseAfterSameErrorWithoutProgress"].as_u64().unwrap_or(2).min(2)}),
+        json!({"minutes":cap(&c["taskBudget"]["maxMinutes"],"max_minutes",60),"tokens":cap(&c["taskBudget"]["maxTokens"],"max_tokens",300000),"reviewTokens":c["taskBudget"]["maxReviewTokens"].as_u64().or(c["taskBudget"]["maxTokens"].as_u64()).unwrap_or(300000),"attempts":cap(&c["maxRepairAttempts"],"max_retries",3).min(3),"repeat":c["pauseAfterSameErrorWithoutProgress"].as_u64().unwrap_or(2).min(2)}),
     )
 }
 pub fn new(contract: &Value, c: &Value) -> Result<Value> {
@@ -215,6 +215,9 @@ pub fn gate(r: &Value, state: &Value) -> Value {
     if !s(&r["busy"]).is_empty() {
         return decision("paused", format!("{} is still running.", s(&r["busy"])));
     }
+    if truth(&r["landed"]) {
+        return decision("ready", "The change is in the project.");
+    }
     let a = &r["assessment"];
     if !arr(&a["violations"]).is_empty() {
         return decision(
@@ -240,7 +243,7 @@ pub fn gate(r: &Value, state: &Value) -> Value {
         return decision("paused", "Leave Plan mode before continuing.");
     }
     let exhausted = budget(r);
-    if !exhausted.is_empty() && r["station"] != "ready" {
+    if !exhausted.is_empty() && !["ready", "land"].contains(&s(&r["station"])) {
         return decision("paused", exhausted);
     }
     if r["buildOK"] != true {
@@ -280,6 +283,9 @@ pub fn gate(r: &Value, state: &Value) -> Value {
             return decision("verify", otherwise(&r["reason"], &reason));
         }
     }
+    if let Some(problem) = unmet(r) {
+        return decision("paused", problem);
+    }
     let missing = unreviewed(r);
     if !missing.is_empty() {
         // Runs from before reviews had their own budget use the ordinary limit.
@@ -317,7 +323,48 @@ pub fn gate(r: &Value, state: &Value) -> Value {
     if !human && (r["mode"] == "Assisted" || a["requiresHuman"] == true || a["risk"] == "high") {
         return decision("human", "Human approval of the verified change required.");
     }
+    if r["copy"] == true {
+        return decision("land", "Checked and ready to go into the project.");
+    }
     decision("ready", "All requirements satisfied.")
+}
+// What the contract wanted to improve, if it is not there yet.
+fn unmet(r: &Value) -> Option<String> {
+    let want = &r["contract"]["measure"];
+    if want.is_null() {
+        return None;
+    }
+    let check = s(&want["check"]);
+    let id = otherwise(&r["assessment"]["checkAliases"][check], check);
+    let Some(now) = arr(&r["results"])
+        .iter()
+        .find(|res| res["id"] == id)
+        .and_then(|res| res["measure"].as_f64())
+    else {
+        return Some(format!("{check} did not print a measurement."));
+    };
+    let goal = want["value"].as_f64().unwrap_or_default();
+    let (met, word) = if want["goal"] == "atLeast" {
+        (now >= goal, "at least")
+    } else {
+        (now <= goal, "at most")
+    };
+    (!met).then(|| format!("{check} measured {now}. The contract asks for {word} {goal}."))
+}
+/// The change is in the project. From here the run only follows what happens to it.
+pub fn landed(r: &mut Value, done: &Value) {
+    r["landed"] = json!(true);
+    r["reason"] = json!("");
+    record(r, "ready", json!({"landed":done}));
+}
+/// The project changed the same lines, so Build has to put the two together.
+pub fn conflict(r: &mut Value, files: &[String]) {
+    r["repairFrom"] = json!("human");
+    r["feedback"] = json!(format!(
+        "The project has changed in the same places since this run started: {}. Your copy now holds the newer project files, with conflict markers where both sides changed. Keep what both wanted and remove every marker.",
+        files.join(", ")
+    ));
+    record(r, "build", json!({"conflict":files}));
 }
 pub fn review_limit(r: &Value) -> u64 {
     r["limits"]["reviewTokens"]
@@ -360,6 +407,7 @@ fn update(r: &mut Value, state: &Value) {
     };
     record(r, s(&g["next"]), json!({"reason":g["reason"]}));
 }
+#[allow(clippy::too_many_arguments)]
 pub fn verify(
     core: &Core,
     prj: &Path,
@@ -368,6 +416,7 @@ pub fn verify(
     log: &Path,
     cancel: &Cancellation,
     state: &Value,
+    keep: &mut dyn FnMut(&str, &Path) -> Vec<Value>,
 ) -> Result<()> {
     let unattended = c["mode"] == "Autonomous";
     policy::permission(
@@ -385,7 +434,7 @@ pub fn verify(
     r["approval"] = Value::Null;
     r["reason"] = json!("");
     record(r, "verify", json!({"checks":r["assessment"]["checks"]}));
-    match verify::checks(core, prj, r, c, log, cancel) {
+    match verify::checks(core, prj, r, c, log, cancel, keep) {
         Ok(results) => {
             if let Some(f) = results.iter().find(|item| item["status"] != "passed") {
                 let id = s(&f["id"]);
@@ -404,7 +453,11 @@ pub fn verify(
             } else {
                 r["feedback"] = json!("");
             }
+            let passed = results.iter().all(|item| item["status"] == "passed");
             r["results"] = json!(results);
+            if passed && let Some(problem) = unmet(r) {
+                failed(r, "verify", format!("measure {problem}"), problem);
+            }
         }
         Err(e) => {
             let id = s(&r["assessment"]["checks"][0]).to_owned();
@@ -501,7 +554,13 @@ pub fn approve(r: &mut Value, state: &Value) -> Result<()> {
 pub fn reject(r: &mut Value, state: &Value, feedback: &str) -> Result<()> {
     let g = gate(r, state);
     let station = s(&g["next"]);
-    ensure!(["risk", "human"].contains(&station), "{}", s(&g["reason"]));
+    ensure!(
+        ["risk", "human", "land"].contains(&station),
+        "{}",
+        s(&g["reason"])
+    );
+    // A no to putting the change in is a no to the change.
+    let station = if station == "land" { "human" } else { station };
     let feedback = feedback.trim().chars().take(1000).collect::<String>();
     ensure!(!feedback.is_empty(), "Say what should change.");
     record(r, station, json!({"ok":false,"feedback":feedback}));

@@ -1,5 +1,5 @@
 use crate::{
-    array, evals, skills,
+    array, evals,
     store::{Store, atomic_write, cut, digest, now, read_json, write_json},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -442,28 +442,20 @@ pub fn learn(store: &Store, p: &str, run: &Value) -> Result<Option<String>> {
     lessons.retain(|l| l["name"] != name);
     lessons.push(json!({
         "name":name,"run":key,"version":digest(&dated("Lesson", &date, &body)),"content":content,
-        "errors":errors.iter().filter_map(|e| e["key"].as_str()).filter(|s| check_key(s).is_some()).map(digest).collect::<Vec<_>>()
+        "errors":errors.iter().filter_map(|e| e["key"].as_str()).filter(|s| check_key(s).is_some()).map(digest).collect::<Vec<_>>(),
+        "files":files,
+        "said":rejections.iter().cloned().chain(errors.iter().filter(|e| check_key(e["key"].as_str().unwrap_or("")).is_none()).map(|e| tidy(&e["feedback"], 300))).filter(|s| !s.is_empty()).collect::<Vec<_>>()
     }));
     lessons.drain(..lessons.len().saturating_sub(1000));
     data["lessons"] = json!(lessons);
+    propose(&folder, &mut data, &errors);
+    corrected(&mut data, &files);
     write_json(&file, &data)?;
-    // The lesson is safe by now. A failed proposal is tried again at the next lesson.
-    match propose(store, p, &folder, &mut data, run, &errors) {
-        Ok(true) => write_json(&file, &data)?,
-        Ok(false) => {}
-        Err(e) => eprintln!("Could not propose a skill: {e:#}"),
-    }
     Ok(Some(name))
 }
-// Three runs with the same check error become one inactive draft. A person still has to approve it.
-fn propose(
-    store: &Store,
-    p: &str,
-    folder: &Path,
-    data: &mut Value,
-    run: &Value,
-    errors: &[&Value],
-) -> Result<bool> {
+// Three runs with the same check error become one suggested guard: a change that makes the mistake impossible, or a check that catches it.
+// A person decides whether to start on it.
+fn propose(folder: &Path, data: &mut Value, errors: &[&Value]) -> bool {
     let latest = latest(data);
     let known = array(&data["skills"]);
     let mut found = Vec::<(String, &str, &str, Vec<(String, String)>)>::new();
@@ -499,7 +491,7 @@ fn propose(
         }
     }
     let Some((_, check, error, lessons)) = found.first() else {
-        return Ok(false);
+        return false;
     };
     // Backticks mark the skill file in the prompt, so none may come from a log.
     let text = |s: &str, n| tidy(&json!(s), n).replace('`', "'");
@@ -520,39 +512,19 @@ fn propose(
         }
     }
     let list = |rows: Vec<String>| rows.join("\n");
-    let mut body = format!(
-        "Use this when the {check} check fails with:\n\n> {error}\n\n## What solved it before\n\n{}\n",
-        list(
-            steps
-                .iter()
-                .enumerate()
-                .map(|(i, s)| format!("{}. {s}", i + 1))
-                .collect()
-        )
+    let solved = list(
+        steps
+            .iter()
+            .enumerate()
+            .map(|(i, s)| format!("{}. {s}", i + 1))
+            .collect(),
     );
-    if !files.is_empty() {
-        body.push_str(&format!(
-            "\n## Files involved\n\n{}\n",
-            list(files.iter().map(|f| format!("- {f}")).collect())
-        ));
-    }
-    body.push_str(&format!(
-        "\n## Before you finish\n\nRun the {check} check again. If the error remains, look for a new cause instead of repeating the same fix.\n\n## Based on these lessons\n\n{}",
-        list(lessons.iter().take(10).map(|(name, _)| format!("- {name}")).collect())
-    ));
-    skills::propose(
-        store,
-        p,
-        crate::agent(&run["agent"])?,
-        &short(&format!("Fix {check}: {error}"), 50),
-        &format!(
-            "Use when the {check} check fails with: {}",
-            short(&error, 120)
-        ),
-        &body,
-        &format!("Proposed from {} lessons", lessons.len()),
-    )?;
-    // Errors that always came together share this draft.
+    let text = format!(
+        "The {check} check has failed in {} runs with:\n{error}\n\nWhat solved it before:\n{solved}",
+        lessons.len()
+    );
+    let title = short(&format!("{check}: {error}"), 60);
+    // Errors that always came together share this guard.
     let ids = found
         .iter()
         .filter(|f| f.3 == *lessons)
@@ -560,8 +532,94 @@ fn propose(
         .collect::<Vec<_>>();
     let mut skills = known.to_vec();
     skills.extend(ids);
+    let id = found[0].0.clone();
+    add_guard(data, &id, &title, &text, &files);
     data["skills"] = json!(skills);
-    Ok(true)
+    true
+}
+const GUARDS: usize = 50;
+fn add_guard(data: &mut Value, id: &str, title: &str, text: &str, files: &[String]) {
+    let goal = format!(
+        "Make sure this mistake cannot come back.\n\n{text}\n\nUse the first of these that works: change the code so it cannot happen, a type, a lint rule whose message says what to do instead, or a test. Show that it fails on the old mistake and passes on the code as it is."
+    );
+    let mut guards = array(&data["guards"]).to_vec();
+    guards.push(json!({"id":id,"title":title,"text":text,"goal":goal,"files":files,"created":now(),"status":"open"}));
+    guards.drain(..guards.len().saturating_sub(GUARDS));
+    data["guards"] = json!(guards);
+}
+// Two runs on the same file that a person or a reviewer sent back. Their words differ, so the file is what they share.
+fn corrected(data: &mut Value, files: &[String]) -> bool {
+    let latest = latest(data);
+    let known = array(&data["skills"]);
+    let mut best: Option<(&String, Vec<&Value>)> = None;
+    for file in files {
+        if known.iter().any(|k| *k == digest(&format!("file {file}"))) {
+            continue;
+        }
+        let mut runs = HashSet::new();
+        let lessons = array(&data["lessons"])
+            .iter()
+            .rev()
+            .filter(|l| {
+                !array(&l["said"]).is_empty()
+                    && array(&l["files"]).iter().any(|f| f == file)
+                    && !latest
+                        .get(l["name"].as_str().unwrap_or(""))
+                        .is_some_and(|r| r["status"] == "retired" || r["status"] == "conflict")
+                    && runs.insert(l["run"].as_str().unwrap_or(""))
+            })
+            .collect::<Vec<_>>();
+        if lessons.len() >= 2 && best.as_ref().is_none_or(|(_, b)| lessons.len() > b.len()) {
+            best = Some((file, lessons));
+        }
+    }
+    let Some((file, lessons)) = best else {
+        return false;
+    };
+    let said = lessons
+        .iter()
+        .flat_map(|l| array(&l["said"]))
+        .filter_map(Value::as_str)
+        .take(6)
+        .map(|s| format!("- {s}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text = format!(
+        "{} runs that changed {file} were sent back:\n{said}",
+        lessons.len()
+    );
+    let (id, title) = (
+        digest(&format!("file {file}")),
+        short(&format!("Changes to {file} keep being sent back"), 80),
+    );
+    let mut skills = known.to_vec();
+    skills.extend(files.iter().map(|f| json!(digest(&format!("file {f}")))));
+    add_guard(data, &id, &title, &text, std::slice::from_ref(file));
+    data["skills"] = json!(skills);
+    true
+}
+/// Guards nobody has answered yet, newest first.
+pub fn guards(store: &Store, p: &str) -> Result<Vec<Value>> {
+    let (_, _, data) = registry(store, p)?;
+    Ok(array(&data["guards"])
+        .iter()
+        .rev()
+        .filter(|g| g["status"] == "open")
+        .map(|g| json!({"id":g["id"],"title":g["title"],"text":g["text"],"files":g["files"],"created":g["created"]}))
+        .collect())
+}
+pub fn answer_guard(store: &Store, p: &str, id: &str, yes: bool) -> Result<Value> {
+    let (_, file, mut data) = registry(store, p)?;
+    let guard = data["guards"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .find(|g| g["id"] == id && g["status"] == "open")
+        .context("This suggestion has already been answered.")?;
+    guard["status"] = json!(if yes { "started" } else { "declined" });
+    let guard = guard.clone();
+    write_json(&file, &data)?;
+    Ok(guard)
 }
 fn front_files(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n");
@@ -1046,11 +1104,6 @@ mod tests {
             self.review(&name, "approved", files, "");
             name
         }
-        fn skills(&self, method: &str, v: Value) -> Value {
-            self.core
-                .dispatch(method, &[json!(self.p), json!("codex"), v])
-                .unwrap()
-        }
         fn learn(&self, run: &Value) -> Option<String> {
             self.core.learn(&self.p, run).unwrap()
         }
@@ -1295,70 +1348,87 @@ mod tests {
     }
 
     #[test]
-    fn the_third_run_with_the_same_error_proposes_one_inactive_skill() {
+    fn the_third_run_with_the_same_error_suggests_one_guard() {
         let s = Setup::new();
-        let drafts = || array(&s.skills("skillReviews", Value::Null)["drafts"]).to_vec();
-        let retired = s.learn(&run("bead-0")).unwrap();
+        let guards = || s.core.guards(&s.p);
+        let failed = |key: &str| {
+            let mut r = run(key);
+            r["rejections"] = json!([]);
+            r["errors"].as_array_mut().unwrap().truncate(1);
+            r
+        };
+        let retired = s.learn(&failed("bead-0")).unwrap();
         s.review(&retired, "retired", &[], "");
-        let first = s.learn(&run("bead-1")).unwrap();
-        let mut again = run("bead-1");
+        let first = s.learn(&failed("bead-1")).unwrap();
+        let mut again = failed("bead-1");
         again["fix"] = json!("Another go.");
         s.learn(&again).unwrap();
-        s.learn(&run("bead-2")).unwrap();
-        assert!(drafts().is_empty(), "two runs are not enough");
+        s.learn(&failed("bead-2")).unwrap();
+        assert!(guards().is_empty(), "two runs are not enough");
 
-        s.learn(&run("bead-3")).unwrap();
-        let found = drafts();
+        s.learn(&failed("bead-3")).unwrap();
+        let found = guards();
         assert_eq!(found.len(), 1);
         let text = found[0]["text"].as_str().unwrap();
-        assert_eq!(found[0]["name"], "Fix unit: Expected 200, got 500");
-        assert_eq!(
-            found[0]["description"],
-            "Use when the unit check fails with: Expected 200, got 500"
-        );
+        assert_eq!(found[0]["title"], "unit: Expected 200, got 500");
+        assert_eq!(found[0]["files"], json!(["src/login.js"]));
+        assert!(text.contains("failed in 3 runs"), "{text}");
         assert!(text.contains("1. Refresh the cookie before the redirect."));
-        assert!(text.contains("- src/login.js") && !text.contains("bead"));
         assert!(!text.contains(&retired) && !text.contains(&first));
-        assert!(array(&s.skills("listSkills", Value::Null)).is_empty());
-        assert!(!Path::new(&s.p).join(".agents").exists());
 
-        s.learn(&run("bead-4")).unwrap();
-        assert_eq!(drafts().len(), 1);
-        s.skills(
-            "reviewSkill",
-            json!({"action":"discard","id":found[0]["id"],"hash":found[0]["hash"]}),
-        );
-        s.learn(&run("bead-5")).unwrap();
-        assert!(drafts().is_empty(), "a discarded draft stays away");
+        s.learn(&failed("bead-4")).unwrap();
+        assert_eq!(guards().len(), 1);
+        let id = found[0]["id"].as_str().unwrap();
+        assert_eq!(s.core.guard(&s.p, id, false).unwrap()["id"], id);
+        assert!(s.core.guard(&s.p, id, true).is_err());
+        s.learn(&failed("bead-5")).unwrap();
+        assert!(guards().is_empty(), "an answered suggestion stays away");
     }
 
     #[test]
-    fn a_skill_needs_a_solution_and_a_check() {
+    fn a_guard_needs_a_solution_and_a_check() {
         let s = Setup::new();
-        let drafts = || array(&s.skills("skillReviews", Value::Null)["drafts"]).len();
+        let guards = || s.core.guards(&s.p).len();
         for i in 0..4 {
             let mut r = run(&format!("review-{i}"));
+            r["files"] = json!([format!("src/{i}.js")]);
             r["errors"] = json!([{"key":"review Too broad","feedback":"Too broad"}]);
+            r["rejections"] = json!([]);
             s.learn(&r);
             let mut r = run(&format!("stopped-{i}"));
+            r["files"] = json!([format!("src/stopped-{i}.js")]);
             r["outcome"] = json!("stopped");
+            r["rejections"] = json!([]);
             s.learn(&r);
         }
-        assert_eq!(drafts(), 0);
+        assert_eq!(guards(), 0);
         s.learn(&run("ready"));
-        assert_eq!(drafts(), 1);
-        // Approval goes through the same review as an upload, and settles the error for good.
-        let draft = s.skills("skillReviews", Value::Null)["drafts"][0].clone();
-        let mut v = json!({"action":"approve","id":draft["id"],"hash":draft["hash"],"previous":draft["previous"],"station":draft["station"]});
-        assert!(
-            s.core
-                .dispatch("reviewSkill", &[json!(s.p), json!("codex"), v.clone()])
-                .is_err()
-        );
-        v["consent"] = json!(true);
-        s.skills("reviewSkill", v);
-        s.learn(&run("later"));
-        assert_eq!(drafts(), 0);
+        assert_eq!(guards(), 1);
+    }
+
+    #[test]
+    fn two_runs_sent_back_for_the_same_file_suggest_a_guard() {
+        let s = Setup::new();
+        let guards = || s.core.guards(&s.p);
+        let sent_back = |key: &str, file: &str, text: &str| {
+            let mut r = run(key);
+            r["errors"] = json!([]);
+            r["files"] = json!([file]);
+            r["rejections"] = json!([text]);
+            s.learn(&r);
+        };
+        sent_back("one", "src/menu.js", "Keep the old order");
+        sent_back("one", "src/menu.js", "Still the wrong order");
+        sent_back("other", "src/login.js", "Wrong colour");
+        assert!(guards().is_empty(), "one run and one file each");
+        sent_back("two", "src/menu.js", "Do not sort this list");
+        let found = guards();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0]["files"], json!(["src/menu.js"]));
+        let text = found[0]["text"].as_str().unwrap();
+        assert!(text.contains("Do not sort this list"), "{text}");
+        sent_back("three", "src/menu.js", "Sorted again");
+        assert_eq!(guards().len(), 1);
     }
 
     #[test]

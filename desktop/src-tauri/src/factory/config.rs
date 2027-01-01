@@ -139,7 +139,7 @@ pub fn templates(root: &Path) -> Value {
             required.push(id);
         }
         required.push("unit".into());
-        result.insert(name.into(),json!({"version":1,"template":name,"cwd":cwd,"mode":"Factory","workflow":workflow,"context":context(),"unmatched":"high","checks":checks,"required":required,"lines":lines,"fromMedium":[extra],"review":"medium","highRequiresHuman":true,"maxRepairAttempts":3,"pauseAfterSameErrorWithoutProgress":2,"timeoutSeconds":300,"taskBudget":{"maxMinutes":30,"maxTokens":60000},"autoMerge":false}));
+        result.insert(name.into(),json!({"version":1,"template":name,"cwd":cwd,"mode":"Factory","workflow":workflow,"context":context(),"unmatched":"high","checks":checks,"required":required,"lines":lines,"fromMedium":[extra],"review":"medium","highRequiresHuman":true,"maxRepairAttempts":3,"pauseAfterSameErrorWithoutProgress":2,"timeoutSeconds":300,"taskBudget":{"maxMinutes":60,"maxTokens":300000},"autoMerge":false}));
     }
     Value::Object(result)
 }
@@ -273,6 +273,13 @@ pub fn validate(c: &Value) -> Result<()> {
                 || bounded(&c["taskBudget"]["maxReviewTokens"], 1, 10000000))
             && bounded(&c["timeoutSeconds"], 1, 86400),
         "Check the timeout, repair limit and task budget."
+    );
+    ensure!(
+        (c["parallel"].is_null() || bounded(&c["parallel"], 1, workspace::LIMIT as u64))
+            && ["autoStart", "commit"]
+                .iter()
+                .all(|key| c[*key].is_null() || c[*key].is_boolean()),
+        "Choose 1 to 3 runs at a time, and yes or no for automatic start and commits."
     );
     let checks = c["checks"]
         .as_object()

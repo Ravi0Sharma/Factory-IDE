@@ -25,13 +25,22 @@ fn factory_runs_plan_build_and_verify_then_invalidates_stale_evidence() -> Resul
 set -eu
 request=$(/bin/cat)
 printf '%s\n=====\n' "$request" >> "$(dirname "$0")/requests"
-case "$*" in *"--sandbox read-only"*) ;; *) exit 5;; esac
+# Plan may only read. Everyone else gets real tools, in a folder that is not the project.
+case "$request" in
+  *"Plan the approved task."*) case "$*" in *"--sandbox read-only"*) ;; *) exit 5;; esac ;;
+  *) case "$*" in *"--sandbox workspace-write"*) ;; *) exit 5;; esac ;;
+esac
+case "$PWD" in */Demo) exit 8;; esac
 echo '{"type":"thread.started","thread_id":"fixture"}'
 case "$request" in
   *"Implement the approved plan."*)
-    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"blue\",\"after\":\"green\"}]}\n\u0060\u0060\u0060"}}' ;;
+    printf green > renderer/style.css
+    printf outside > notes.txt
+    printf 'It is green.' > "$AGENTIDE_PROOF/result.txt"
+    echo '{"type":"item.completed","item":{"type":"agent_message","text":"Changed the colour."}}' ;;
   *"Role: "*)
     case "$*" in *resume*) exit 6;; esac
+    printf broken > renderer/style.css
     case "$request" in
       *"Role: Security."*"You check security and nothing else."*|*"You check security and nothing else."*"Role: Security."*) said='No secrets here.' ;;
       *"Role: Reviewer."*) said='Criteria met.' ;;
@@ -39,7 +48,9 @@ case "$request" in
     esac
     printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s\\n[[approved]]"}}\n' "$said" ;;
   *"A person said no: Use red"*)
-    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"Now it is red.\n\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"green\",\"after\":\"red\"},{\"path\":\"renderer/login.css\",\"before\":\"\",\"after\":\"a{}\"}]}\n\u0060\u0060\u0060"}}' ;;
+    printf red > renderer/style.css
+    printf 'a{}' > renderer/login.css
+    echo '{"type":"item.completed","item":{"type":"agent_message","text":"Now it is red."}}' ;;
   *) echo '{"type":"item.completed","item":{"type":"agent_message","text":"Plan: edit the theme."}}' ;;
 esac
 echo '{"type":"turn.completed"}'
@@ -74,6 +85,23 @@ echo '{"type":"turn.completed"}'
         dir.join("package.json"),
         r#"{"scripts":{"test":"node -v","smoke":"node -v"}}"#,
     )?;
+    let git = |args: &[&str]| -> Result<String> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(args)
+            .output()?;
+        assert!(out.status.success(), "{args:?} {out:?}");
+        Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+    };
+    git(&["init", "-q", "-b", "main"])?;
+    for (k, v) in [
+        ("user.name", "Tester"),
+        ("user.email", "tester@example.com"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git(&["config", k, v])?;
+    }
     let p = dir.to_str().unwrap();
     let core = Core::with_desktop(
         tmp.path().join("profile"),
@@ -87,6 +115,8 @@ echo '{"type":"turn.completed"}'
     assert!(!dir.join(".agentide").exists());
     let activated = core.dispatch("activateFactory", &[json!(p), config])?;
     assert_eq!(activated["active"], true);
+    git(&["add", "-A"])?;
+    git(&["commit", "-q", "-m", "Start"])?;
     let chat = core.dispatch("createChat", &[json!(p), json!({"agent":"codex"})])?;
     let id = &chat["id"];
     let contract = json!({"goal":"Update theme","scope":["renderer/**"],"protected":[],"done_when":[{"check":"unit"}]});
@@ -95,18 +125,48 @@ echo '{"type":"turn.completed"}'
         &[json!(p), id.clone(), json!("contract"), contract],
     )?;
     let report = || -> Result<Value> { core.dispatch("factoryReport", &[json!(p), id.clone()]) };
+    // Checked, and waiting for a yes. Until then the project is as it was.
     let verified = report()?;
-    assert_eq!(verified["decision"]["ready"], true, "{verified}");
+    assert_eq!(verified["next"], "land", "{verified}");
+    assert_eq!(verified["edits"][0]["value"], "green");
+    assert_eq!(verified["putBack"], json!(["notes.txt"]));
+    assert_eq!(fs::read_to_string(&css)?, "blue");
+    let proof = &verified["proof"][0];
+    assert_eq!(
+        (&proof["name"], &proof["from"]),
+        (&json!("result.txt"), &json!("build"))
+    );
+    let opened = core.dispatch("runProof", &[json!(p), id.clone(), proof["file"].clone()])?;
+    assert_eq!(opened["text"], "It is green.");
+    let land = |id: &Value, version: &Value| {
+        core.dispatch(
+            "factoryAction",
+            &[
+                json!(p),
+                id.clone(),
+                json!("land"),
+                json!({"version":version}),
+            ],
+        )
+    };
+    assert!(land(id, &json!("stale")).is_err());
+    assert_eq!(fs::read_to_string(&css)?, "blue");
+    land(id, &verified["run"]["version"])?;
     assert_eq!(fs::read_to_string(&css)?, "green");
-    fs::write(&css, "red")?;
-    assert_eq!(report()?["decision"]["ready"], false);
+    assert!(!dir.join("notes.txt").exists());
+    assert_eq!(git(&["log", "-1", "--format=%B"])?, "Update theme");
+    assert_eq!(git(&["status", "--porcelain"])?, "");
+    let ready = report()?;
+    assert_eq!(ready["decision"]["ready"], true, "{ready}");
+    assert_eq!(ready["landed"]["commit"], git(&["rev-parse", "HEAD"])?);
+    assert_eq!(ready["landed"]["branch"], "main");
     let row = |id: &Value| -> Result<Value> {
         let list = core.dispatch("listRuns", &[json!(p)])?;
         let run = list["runs"].as_array().unwrap().iter();
         Ok(run.clone().find(|r| r["chatId"] == *id).unwrap().clone())
     };
     assert_eq!(row(id)?["used"], json!([]));
-    assert_eq!(row(id)?["outcome"]["reason"], "Ready today.");
+    assert_eq!(row(id)?["outcome"]["reason"], "Committed today.");
 
     // One approved note, one skill in the project and one that only Plan gets from the library.
     core.dispatch("autoMemory", &[json!(p), json!(true)])?;
@@ -138,6 +198,8 @@ echo '{"type":"turn.completed"}'
 
     // A person says no, Build gets the reason, and the new change needs a new yes.
     fs::write(&css, "blue")?;
+    git(&["add", "-A"])?;
+    git(&["commit", "-q", "-m", "Blue again"])?;
     let chat = core.dispatch("createChat", &[json!(p), json!({"agent":"codex"})])?;
     let id = &chat["id"];
     let act = |action: &str, data: Value| {
@@ -164,10 +226,10 @@ echo '{"type":"turn.completed"}'
     let version = &first["run"]["version"];
     assert!(act("reject", json!({"version":"stale","feedback":"Use red"})).is_err());
     assert!(act("reject", json!({"version":version,"feedback":""})).is_err());
-    assert_eq!(fs::read_to_string(&css)?, "green");
+    assert_eq!(first["edits"][0]["value"], "green");
     act("reject", json!({"version":version,"feedback":"Use red"}))?;
-    assert_eq!(fs::read_to_string(&css)?, "red");
     let second = report()?;
+    assert_eq!(second["edits"][1]["value"], "red", "{second}");
     assert_eq!(second["next"], "human", "{second}");
     assert!(act("human", json!({"version":version})).is_err());
 
@@ -191,8 +253,13 @@ echo '{"type":"turn.completed"}'
         second["run"]["reviewTokens"].as_u64()
             > second["run"]["review"]["roles"][1]["tokens"].as_u64()
     );
+    // Saying yes to the change also puts it in the project, without what the reviewers did to their copies.
+    assert_eq!(fs::read_to_string(&css)?, "blue");
     act("human", json!({"version":second["run"]["version"]}))?;
     assert_eq!(report()?["decision"]["ready"], true);
+    assert_eq!(fs::read_to_string(&css)?, "red");
+    assert!(dir.join("renderer/login.css").is_file());
+    assert_eq!(git(&["status", "--porcelain"])?, "");
 
     // Build and its repair start new sessions, so they hear about the skill and the note too.
     let log = std::path::PathBuf::from(std::env::var_os("AGENTIDE_FACTORY_CHILD").unwrap())
@@ -241,7 +308,18 @@ echo '{"type":"turn.completed"}'
         "factoryAction",
         &[json!(p), chat["id"].clone(), json!("contract"), json!({"goal":"Update theme","scope":["renderer/**"],"protected":[],"done_when":[{"check":"unit"}]})],
     )?;
-    assert_eq!(row(&chat["id"])?["state"], "ready");
+    let waiting = row(&chat["id"])?;
+    assert_eq!(waiting["state"], "needs_you", "{waiting}");
+    assert_eq!(waiting["ask"]["kind"], "land", "{waiting}");
+    // The file had a change of the user's own, so the two are not mixed in one commit.
+    let report = core.dispatch("factoryReport", &[json!(p), chat["id"].clone()])?;
+    let commit = git(&["rev-parse", "HEAD"])?;
+    land(&chat["id"], &report["run"]["version"])?;
+    let landed = row(&chat["id"])?;
+    assert_eq!(landed["state"], "ready");
+    let note = landed["landed"]["note"].as_str().unwrap();
+    assert!(note.contains("uncommitted changes"), "{note}");
+    assert_eq!(git(&["rev-parse", "HEAD"])?, commit);
     let all = fs::read_to_string(&log)?;
     let sections = all
         .lines()

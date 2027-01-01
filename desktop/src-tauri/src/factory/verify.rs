@@ -7,19 +7,55 @@ use std::time::{Duration, Instant};
 pub fn adapter() -> bool {
     cfg!(target_os = "macos") && Path::new("/usr/bin/sandbox-exec").is_file()
 }
+/// Copies a project without its Git data, tasks and code graph. `without` names more folders to leave out.
+pub fn clone(root: &Path, dest: &Path, without: &[&str], cancel: &Cancellation) -> Result<()> {
+    let root = root.canonicalize()?;
+    let mut links = vec![];
+    let generated = inventory::generated_targets(&root);
+    copy(&root, &root, dest, &mut links, &generated, without, cancel)?;
+    let inside = dest.canonicalize()?;
+    for link in &links {
+        ensure!(
+            // What a link points at may be one of the folders left out.
+            !without.is_empty()
+                || link
+                    .canonicalize()
+                    .is_ok_and(|target| target.starts_with(&inside) && target != inside),
+            "Unsafe verification link: {}",
+            link.strip_prefix(dest)?.display()
+        );
+    }
+    Ok(())
+}
+// Shares the blocks on disk where the file system can, so a copy of a large project is quick and takes no room.
+#[cfg(target_os = "macos")]
+fn share(input: &fs::File, dest: &Path) -> bool {
+    use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
+    std::ffi::CString::new(dest.as_os_str().as_bytes()).is_ok_and(|dest| unsafe {
+        libc::fclonefileat(input.as_raw_fd(), libc::AT_FDCWD, dest.as_ptr(), 0) == 0
+    })
+}
+#[cfg(not(target_os = "macos"))]
+fn share(_: &fs::File, _: &Path) -> bool {
+    false
+}
 fn copy(
     root: &Path,
     source: &Path,
     dest: &Path,
     links: &mut Vec<PathBuf>,
     generated: &[PathBuf],
+    without: &[&str],
     cancel: &Cancellation,
 ) -> Result<()> {
     ensure!(!stopped(cancel), "Verification cancelled.");
     if source != root
-        && source
-            .file_name()
-            .is_some_and(|p| p == ".git" || p == ".beads" || p == crate::integrations::GRAPH)
+        && source.file_name().is_some_and(|p| {
+            p == ".git"
+                || p == ".beads"
+                || p == crate::integrations::GRAPH
+                || without.iter().any(|name| p == *name)
+        })
     {
         return Ok(());
     }
@@ -51,6 +87,7 @@ fn copy(
                 &dest.join(entry.file_name()),
                 links,
                 generated,
+                without,
                 cancel,
             )?;
         }
@@ -64,12 +101,14 @@ fn copy(
             opened.is_file() && opened.ino() == stat.ino() && opened.dev() == stat.dev(),
             "File replaced during verification copy."
         );
-        let mut output = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(dest)?;
-        std::io::copy(&mut input, &mut output)?;
-        output.set_permissions(fs::Permissions::from_mode(stat.mode()))?;
+        if !share(&input, dest) {
+            let mut output = fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(dest)?;
+            std::io::copy(&mut input, &mut output)?;
+        }
+        fs::set_permissions(dest, fs::Permissions::from_mode(stat.mode()))?;
     } else {
         bail!(
             "Unsupported verification file: {}",
@@ -77,6 +116,142 @@ fn copy(
         );
     }
     Ok(())
+}
+// AgentIde can check itself. macOS does not allow a sandbox inside another one, but what starts in there is already held by the outer one.
+#[cfg(target_os = "macos")]
+pub fn nested() -> bool {
+    unsafe extern "C" {
+        fn sandbox_check(
+            pid: libc::pid_t,
+            operation: *const libc::c_char,
+            kind: libc::c_int,
+            ...
+        ) -> libc::c_int;
+    }
+    std::env::var_os(INSIDE).is_some()
+        && unsafe { sandbox_check(libc::getpid(), std::ptr::null(), 0) } == 1
+}
+#[cfg(not(target_os = "macos"))]
+pub fn nested() -> bool {
+    false
+}
+const INSIDE: &str = "AGENTIDE_SANDBOX";
+/// Runs a program so that it can only write to these folders, and not read the keys a person keeps at home.
+/// `extra` is for what one program needs on top, as more sandbox rules.
+pub fn sandbox(
+    program: &std::ffi::OsStr,
+    writable: &[PathBuf],
+    network: bool,
+    extra: &str,
+) -> Result<Command> {
+    ensure!(
+        adapter(),
+        "Unattended checks require the macOS sandbox adapter."
+    );
+    if nested() {
+        let mut cmd = Command::new(program);
+        cmd.env(INSIDE, "1");
+        return Ok(cmd);
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut cmd = Command::new("/usr/bin/sandbox-exec");
+    cmd.env(INSIDE, "1");
+    let mut rules = String::from(
+        r#"(version 1) (allow default) (deny file-write*) (allow file-write* (literal "/dev/null") (literal "/dev/tty"))"#,
+    );
+    if !network {
+        rules += " (deny network*)";
+    }
+    for (i, folder) in writable.iter().enumerate() {
+        let mut value = std::ffi::OsString::from(format!("W{i}="));
+        value.push(folder.canonicalize()?);
+        cmd.arg("-D").arg(value);
+        rules += &format!(r#" (allow file-write* (subpath (param "W{i}")))"#);
+    }
+    if let Some(home) = home.and_then(|home| home.canonicalize().ok()) {
+        let mut value = std::ffi::OsString::from("HOME=");
+        value.push(home);
+        cmd.arg("-D").arg(value);
+        for secret in [
+            ".ssh",
+            ".aws",
+            ".gnupg",
+            ".netrc",
+            ".config/gh",
+            ".git-credentials",
+        ] {
+            rules += &format!(
+                r#" (deny file-read* (subpath (string-append (param "HOME") "/{secret}")))"#
+            );
+        }
+        rules += extra;
+    }
+    cmd.arg("-p").arg(rules).arg(program);
+    Ok(cmd)
+}
+/// Rust's tools look for downloaded packages and toolchains at home, which a check does not have.
+/// It gets its own copy of the packages, so nothing it does there reaches later builds. Sign-in details stay out.
+pub fn rust(project: &Path, home: &Path) -> Vec<(&'static str, PathBuf)> {
+    if !has_crate(project, 3) {
+        return vec![];
+    }
+    let Some(own) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return vec![];
+    };
+    let mut env = vec![];
+    let cargo = std::env::var_os("CARGO_HOME").map_or_else(|| own.join(".cargo"), PathBuf::from);
+    let dest = home.join("cargo");
+    if cargo.join("registry").is_dir() && fs::create_dir_all(&dest).is_ok() {
+        for name in ["registry", "git"] {
+            if cargo.join(name).is_dir() && !dest.join(name).exists() {
+                clone_folder(&cargo.join(name), &dest.join(name));
+            }
+        }
+        env.push(("CARGO_HOME", dest));
+    }
+    let rustup = std::env::var_os("RUSTUP_HOME").map_or_else(|| own.join(".rustup"), PathBuf::from);
+    if rustup.is_dir() {
+        env.push(("RUSTUP_HOME", rustup));
+    }
+    env
+}
+// Copying the packages takes seconds, so only projects that build Rust get them.
+fn has_crate(dir: &Path, depth: usize) -> bool {
+    dir.join("Cargo.toml").is_file()
+        || depth > 0
+            && fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|entry| {
+                    let name = entry.file_name();
+                    let name = name.to_string_lossy();
+                    !name.starts_with('.')
+                        && !["node_modules", "target"].contains(&name.as_ref())
+                        && entry.file_type().is_ok_and(|kind| kind.is_dir())
+                        && has_crate(&entry.path(), depth - 1)
+                })
+}
+// A whole folder at once, which takes no room and almost no time on APFS. Elsewhere a link, which the sandbox keeps read-only.
+fn clone_folder(from: &Path, to: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let text = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes());
+        if let (Ok(from), Ok(to)) = (text(from), text(to))
+            && unsafe { libc::clonefile(from.as_ptr(), to.as_ptr(), 0) } == 0
+        {
+            return;
+        }
+    }
+    let _ = std::os::unix::fs::symlink(from, to);
+}
+// A check can measure something by printing a line such as `agentide-measure 0.8`. The last one counts.
+pub fn measured(text: &str) -> Option<f64> {
+    regex(r"(?m)^\s*agentide-measure[:\s]+(-?\d+(?:\.\d+)?)\s*$")
+        .captures_iter(text)
+        .last()
+        .and_then(|c| c[1].parse().ok())
 }
 fn error_key(text: &str) -> String {
     let key = text
@@ -118,17 +293,19 @@ fn execute(
         .write(true)
         .mode(0o600)
         .open(&log_path)?;
-    let mut cmd = if unattended {
-        ensure!(
-            adapter(),
-            "Unattended checks require the macOS sandbox adapter."
-        );
-        let scratch = home
-            .parent()
-            .context("Missing scratch directory")?
-            .canonicalize()?;
-        let mut cmd = Command::new("/usr/bin/sandbox-exec");
-        cmd.arg("-D").arg(format!("SCRATCH={}",scratch.display())).args(["-p",r#"(version 1) (allow default) (deny network*) (deny file-write*) (allow file-write* (subpath (param "SCRATCH")) (literal "/dev/null"))"#,"/usr/bin/env","npm"]);
+    let scratch = home
+        .parent()
+        .context("Missing scratch directory")?
+        .canonicalize()?;
+    // A change can edit the tests and scripts that run here, so they get the same limits as the agent that wrote it.
+    let mut cmd = if unattended || adapter() {
+        let mut cmd = sandbox(
+            "/usr/bin/env".as_ref(),
+            std::slice::from_ref(&scratch),
+            !unattended,
+            "",
+        )?;
+        cmd.arg("npm");
         cmd
     } else {
         Command::new("npm")
@@ -140,12 +317,16 @@ fn execute(
         .or_else(|| std::env::var_os("PATH"))
         .unwrap_or_default();
     let path = std::env::join_paths(std::env::split_paths(&path).filter(|p| p.is_absolute()))?;
+    let sandboxed = unattended || adapter();
     cmd.env_clear()
+        .envs(sandboxed.then_some((INSIDE, "1")))
         .env("PATH", path)
         .env("CI", "true")
         .env("npm_config_offline", "true")
         .env("npm_config_update_notifier", "false")
-        .env("npm_config_userconfig", home.join(".npmrc"));
+        .env("npm_config_userconfig", home.join(".npmrc"))
+        .env("AGENTIDE_PROOF", scratch.join("proof"))
+        .envs(rust(&scratch.join("project"), home));
     for k in ["HOME", "TMPDIR", "TEMP", "TMP", "USERPROFILE"] {
         cmd.env(k, home);
     }
@@ -274,6 +455,9 @@ fn execute(
         }
     });
     let mut result = json!({"status":status,"exitCode":code,"summary":summary,"logPath":log_path});
+    if let Some(value) = measured(out) {
+        result["measure"] = json!(value);
+    }
     if status == "failed" {
         result["errorKey"] = json!(error_key(out));
     }
@@ -286,8 +470,13 @@ pub fn checks(
     c: &Value,
     log: &Path,
     cancel: &Cancellation,
+    keep: &mut dyn FnMut(&str, &Path) -> Vec<Value>,
 ) -> Result<Vec<Value>> {
     config::validate(c)?;
+    // A run that works in its own copy may change scripts there. Its version covers them, and they count as high risk.
+    let rules = |root: &Path| -> Result<bool> {
+        Ok(r["copy"] == true || inventory::fingerprint(root, c)? == s(&r["fingerprint"]))
+    };
     let tmp = tempfile::Builder::new()
         .prefix("agentide-check-")
         .tempdir()?;
@@ -297,27 +486,14 @@ pub fn checks(
     let check_source = || -> Result<Value> {
         let source = inventory::scan(project);
         ensure!(
-            source["incomplete"] == false
-                && source["version"] == r["version"]
-                && inventory::fingerprint(project, c)? == s(&r["fingerprint"]),
+            source["incomplete"] == false && source["version"] == r["version"] && rules(project)?,
             "Files or rules changed. Reassess and verify again."
         );
         Ok(source)
     };
     let source = check_source()?;
-    let root = project.canonicalize()?;
-    let mut links = vec![];
-    let generated = inventory::generated_targets(&root);
-    copy(&root, &root, &dest, &mut links, &generated, cancel)?;
-    let copy_root = dest.canonicalize()?;
-    for link in &links {
-        ensure!(
-            link.canonicalize()
-                .is_ok_and(|target| target.starts_with(&copy_root) && target != copy_root),
-            "Unsafe verification link: {}",
-            link.strip_prefix(&dest)?.display()
-        );
-    }
+    clone(project, &dest, &[], cancel)?;
+    let proof = tmp.path().join("proof");
     let mut results = vec![];
     for id in arr(&r["assessment"]["checks"]) {
         let id = s(id);
@@ -334,12 +510,13 @@ pub fn checks(
             ensure!(
                 snapshot["incomplete"] == false
                     && snapshot["filesVersion"] == source["filesVersion"]
-                    && inventory::fingerprint(&dest, c)? == s(&r["fingerprint"]),
+                    && rules(&dest)?,
                 "Verification copy differs from approved source."
             );
             let remaining = run::remaining(r);
             ensure!(remaining > 0, "Task time budget exhausted.");
             ensure!(!plan(core)?, "Plan mode prevents verification.");
+            fs::create_dir(&proof)?;
             let outcome = execute(
                 command,
                 &dest.join(s(&c["cwd"])),
@@ -365,6 +542,13 @@ pub fn checks(
             result["summary"] = json!(e.to_string());
         }
         result["durationMs"] = json!(now().saturating_sub(start));
+        if proof.is_dir() {
+            let kept = keep(id, &proof);
+            if !kept.is_empty() {
+                result["proof"] = json!(kept);
+            }
+            let _ = fs::remove_dir_all(&proof);
+        }
         let passed = result["status"] == "passed";
         results.push(result);
         if !passed {

@@ -279,10 +279,6 @@ pub fn complete(core: &Core, chat: &mut Value) -> Result<()> {
 }
 
 fn start(core: &Arc<Core>, p: &str, bead: &Value, agent: &Value) -> Result<Value> {
-    ensure!(
-        !factory::busy(core, p),
-        "Wait for the active Factory station."
-    );
     if !factory::current(core, p) {
         let mut chat = json!({"beadId":bead,"agent":agent});
         chat::start_build(core, p, &mut chat)?;

@@ -16,6 +16,7 @@ use parking_lot::{Condvar, Mutex};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -176,7 +177,21 @@ pub fn reserve(core: &Arc<Core>, id: &str) -> Result<Reservation, &'static str> 
 
 type Start = (Value, Option<mpsc::Receiver<Value>>);
 
-fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) -> Result<Start> {
+/// Where a factory station works: a copy of the project, which it may change or only read, and a folder for everything else.
+pub struct Place {
+    pub dir: PathBuf,
+    pub write: bool,
+    pub scratch: PathBuf,
+}
+
+fn send(
+    core: &Arc<Core>,
+    project: &str,
+    id: &str,
+    text: &str,
+    place: Option<&Place>,
+) -> Result<Start> {
+    let station = place.is_some();
     let error = |text: &str| Ok((json!({"error":text}), None));
     if core.chat.is_running(id) {
         return error(BUSY);
@@ -206,8 +221,16 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     if assistant::is(core, project) {
         assistant::refresh(core)?;
     }
+    // An agent finds its sessions by folder, so one from another folder cannot go on here.
+    let dir = place.map_or_else(|| project.into(), |place| place.dir.clone());
+    if chat["sessionDir"].as_str().unwrap_or(project) != dir.to_string_lossy() {
+        chat["sessionId"] = Value::Null;
+    }
+    chat["sessionDir"] = json!(dir);
     let lean = context::lean(&chat);
-    let instructions = core.system_prompt(project, &chat, lean)?;
+    let mut about = chat.clone();
+    about["station"] = json!(station);
+    let instructions = core.system_prompt(project, &about, lean)?;
     let memory = if lean {
         String::new()
     } else {
@@ -215,7 +238,11 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
         core.recall(project, &chat, if station { "" } else { body })
     };
     let options = core.store.get_settings()?["agentOptions"][&agent].clone();
-    let mode = permission(core, project)?;
+    let mode = match place {
+        Some(place) if place.write => "acceptEdits".into(),
+        Some(_) => "plan".into(),
+        None => permission(core, project)?,
+    };
     let turn = context::prepare(
         &chat,
         body,
@@ -233,7 +260,7 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     if reservation.stop.load(Ordering::Relaxed) || core.store.get_chat(project, id)?.is_none() {
         return error("The run was cancelled.");
     }
-    if mode != permission(core, project)? {
+    if !station && mode != permission(core, project)? {
         bail!("Permissions changed. Try again.");
     }
     let first = !values(&chat["messages"])
@@ -278,7 +305,17 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
         &options,
     );
     let mut command = agents::with_path(binary);
-    command.args(argv).current_dir(project);
+    if let Some(place) = place {
+        command = factory::confine(command, &agent, place)?;
+    }
+    command.args(argv).current_dir(&dir);
+    if station && agent == "claude" {
+        // Nobody is there to answer a question, and the person's own connections are not for this.
+        command.arg("--strict-mcp-config");
+        if mode != "plan" {
+            command.arg("--allowedTools=Bash,Edit,Write,NotebookEdit");
+        }
+    }
     if assistant::is(core, project) {
         command.args(assistant::arguments(core, &agent)?);
     }
@@ -295,7 +332,7 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
         drop(reservation);
         core.emit(outcome.clone());
         let _ = done.send(outcome);
-        // A station never edits files itself, and its edits are applied later.
+        // A station works in a copy, and the graph is updated when its change is put in the project.
         if !station && mode != "plan" {
             core.refresh_graph(&project);
         }
@@ -308,12 +345,13 @@ pub fn station(
     project: &str,
     id: &str,
     text: &str,
+    place: &Place,
     cancel: &AtomicBool,
 ) -> Result<Value> {
     if cancel.load(Ordering::Relaxed) || core.chat.is_running(id) {
         bail!("Station cannot start.");
     }
-    let (result, receiver) = send(core, project, id, text, true)?;
+    let (result, receiver) = send(core, project, id, text, Some(place))?;
     let Some(receiver) = receiver else {
         return Ok(result);
     };
@@ -335,7 +373,7 @@ pub fn dispatch(core: &Arc<Core>, project: &str, method: &str, args: &[Value]) -
     let id = args.first().map_or("", string);
     match method {
         "sendMessage" => {
-            send(core, project, id, args.get(1).map_or("", string), false).map(|(result, _)| result)
+            send(core, project, id, args.get(1).map_or("", string), None).map(|(result, _)| result)
         }
         "stopChat" => {
             core.chat.stop(id);
