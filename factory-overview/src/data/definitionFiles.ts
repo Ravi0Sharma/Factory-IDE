@@ -1,5 +1,6 @@
 // The factory as code (spec: Exempeldata → Filträd and Nycklar per filtyp): 34 files with their contents.
 // The files come from the Rust-generated dataset (`definitionFiles`); this module keeps the lookups and the tree.
+import { query } from '@/api/overview'
 import { ds } from './source'
 
 export type DefinitionFile = { path: string; content: string }
@@ -24,22 +25,7 @@ export const scorerInstructions = (id: string) => splitFrontMatter(fileByPath(`s
 
 export type TreeNode = { name: string; path: string; children?: TreeNode[] }
 
-export function buildTree(paths: string[]): TreeNode[] {
-  const root: TreeNode = { name: '', path: '', children: [] }
-  for (const p of paths) {
-    const parts = p.split('/')
-    let node = root
-    parts.forEach((part, i) => {
-      const path = parts.slice(0, i + 1).join('/')
-      const leaf = i === parts.length - 1
-      let child = node.children!.find((c) => c.name === part && !!c.children === !leaf)
-      if (!child) { child = { name: part, path, ...(leaf ? {} : { children: [] }) }; node.children!.push(child) }
-      node = child
-    })
-  }
-  const sort = (nodes: TreeNode[]): TreeNode[] =>
-    nodes.sort((a, b) => (!!b.children === !!a.children ? a.name.localeCompare(b.name) : a.children ? -1 : 1)).map((n) => (n.children ? { ...n, children: sort(n.children) } : n))
-  return sort(root.children!)
-}
+// Folder tree of file paths (all definition files when none are given), folders first (`definition.tree`).
+export const buildTree = (paths?: string[]) => query<TreeNode[]>('definition.tree', { paths: paths ?? null })
 
 export const languageOf = (path: string) => (path.endsWith('.md') ? 'markdown' : path.endsWith('.yaml') || path.endsWith('.yml') ? 'yaml' : 'plaintext')

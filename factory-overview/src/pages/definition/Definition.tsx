@@ -2,13 +2,14 @@
 // Open tabs (?tabs=), the italic preview tab (?preview=), the active file (?file=), folders (?closed=),
 // the search (?q=) and Source/Preview (?mode=) all live in the URL.
 import { Ellipsis, FileCode2, FileText, Info, MessageSquare, Save, Settings2, X } from 'lucide-react'
-import { Suspense, lazy, useMemo, useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useFake } from '@/api/client'
 import { Menu, MenuItem } from '@/components/menu'
 import { Button, Empty, IconButton, LoadingState, Segmented, Skeleton, Spinner } from '@/components/ui'
 import { PRODUCT } from '@/data/factory'
-import { buildTree, definitionFiles, languageOf, splitFrontMatter } from '@/data/definitionFiles'
+import { useOverview } from '@/api/overview'
+import { definitionFiles, languageOf, splitFrontMatter, type TreeNode } from '@/data/definitionFiles'
 import { cn } from '@/lib/cn'
 import { useListParam, useQueryParam } from '@/lib/url'
 import { useShell } from '@/shell/context'
@@ -58,7 +59,7 @@ export default function Definition() {
   const navigate = useNavigate()
   const { setForemanOpen } = useShell()
   const { data: files, isLoading, error } = useFake(['definition-files'], () => definitionFiles)
-  const tree = useMemo(() => buildTree((files ?? []).map((f) => f.path)), [files])
+  const tree = useOverview<TreeNode[]>('definition.tree').data ?? []
   const [q, setQ] = useQueryParam('q', '')
   const [closed, setClosed] = useListParam('closed')
   const [mode, setMode] = useQueryParam('mode', 'source')

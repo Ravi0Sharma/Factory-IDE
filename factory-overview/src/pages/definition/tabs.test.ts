@@ -1,6 +1,6 @@
 // Editor tabs (keep vs italic preview) and the file tree filter for Factory definition.
-import { describe, expect, it } from 'vitest'
-import { buildTree, definitionFiles } from '@/data/definitionFiles'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { buildTree, definitionFiles, type TreeNode } from '@/data/definitionFiles'
 import { closeTab, countFiles, filterTree, openFile, visibleTabs, type TabState } from './tabs'
 
 const start: TabState = { tabs: [], preview: 'factory.yaml', active: 'factory.yaml' }
@@ -29,7 +29,10 @@ describe('tabs', () => {
 })
 
 describe('tree', () => {
-  const tree = buildTree(definitionFiles.map((f) => f.path))
+  let tree: TreeNode[]
+  beforeAll(async () => {
+    tree = await buildTree(definitionFiles.map((f) => f.path))
+  })
   it('has 34 files', () => expect(countFiles(tree)).toBe(34))
   it('filters files and keeps their folders', () => {
     const hit = filterTree(tree, 'scorer.md')
