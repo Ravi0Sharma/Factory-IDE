@@ -1,4 +1,4 @@
-// One shared chart component (recharts) for every graph in the factory overview: stacked areas, lines with hollow points,
+// One shared chart component (recharts) for every graph: stacked areas, lines with hollow points,
 // plain lines and the dotted "no data" bridge. Plus the horizontal meter bars for leaderboards and a sparkline.
 import { useId, useState, type ReactNode } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
