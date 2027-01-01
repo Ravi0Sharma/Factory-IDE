@@ -52,6 +52,14 @@ window.addEventListener('load', async () => {
     await text('No runs yet');
     nav('runs');
     await waitFor('Runs page', () => page().location.hash === '#/runs' && active('runs'));
+    nav('dependencies');
+    await waitFor('Dependencies page', () => page().location.hash === '#/dependencies' && active('dependencies'));
+    if ((await call('integrations', p)).graph === 'none') await text('Graphify is not installed');
+    else {
+      (await waitFor('Folder in the graph', () => page().querySelector('[data-box=""]'), 300)).click();
+      (await waitFor('File in the graph', () => page().querySelector('[data-box="base.py"]'))).click();
+      await waitFor('File that uses it', () => page().querySelector('[data-box="base.py"][aria-current]') && page().querySelector('[data-box="user.py"]'));
+    }
     nav('metrics');
     await waitFor('Metrics page', () => page().location.hash === '#/metrics' && active('metrics'));
     nav('factory');
@@ -91,6 +99,15 @@ window.addEventListener('load', async () => {
     for (const section of ['general', 'agents', 'skills', 'memory', 'tasks', 'shell']) {
       document.querySelector(`[data-section=${section}]`).click();
       check(!document.querySelector(`[data-settings=${section}]`).hidden, 'Settings section ' + section);
+      if (section === 'skills') {
+        const add = await waitFor('Starter skills', () => document.querySelector('[data-starter=ponytail] button'));
+        check(document.querySelectorAll('[data-starter]').length === 10, 'Starter skills are missing');
+        add.click();
+        await waitFor('Starter skill to review', () => document.querySelectorAll('#skill-reviews [data-review]').length === 1);
+        await waitFor('Starter skill marked as added', () => document.querySelector('[data-starter=ponytail] button').disabled);
+        check(document.querySelector('#skill-reviews [data-scope=ponytail]').value === 'build', 'Ponytail is not set to Build');
+      }
+      if (section === 'shell') await waitFor('Code search', () => document.querySelector('#code-search').textContent);
     }
     document.querySelector('#new-chat').click();
     check(shown() === 'chat', 'New chat did not open');

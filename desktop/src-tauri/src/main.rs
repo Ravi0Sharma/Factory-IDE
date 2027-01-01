@@ -59,7 +59,7 @@ fn app_origin(url: &tauri::Url) -> bool {
 fn local(url: &tauri::Url) -> bool {
     app_origin(url) && matches!(url.path(), "" | "/" | "/index.html")
 }
-// Home, Runs, Metrics and Factory, built into renderer/factory-overview. AgentIde shows them in the workspace, in a
+// Home, Runs, Dependencies, Metrics and Factory, built into renderer/factory-overview. AgentIde shows them in the workspace, in a
 // same-origin frame, which reads project data through the main page's agentIde bridge.
 const OVERVIEW_PAGE: &str = "/factory-overview/index.html";
 fn overview_page(url: &tauri::Url) -> bool {
@@ -206,6 +206,8 @@ fn main() -> Result<()> {
             if smoke {
                 let p = dir.join("Demo åäö");
                 fs::create_dir(&p)?;
+                fs::write(p.join("base.py"), "def first():\n    pass\n")?;
+                fs::write(p.join("user.py"), "from base import first\n\nfirst()\n")?;
                 core.store
                     .add_project(p.to_str().context("Invalid test path.")?)?;
                 let handle = app.handle().clone();
