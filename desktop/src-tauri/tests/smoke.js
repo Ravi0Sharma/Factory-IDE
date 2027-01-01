@@ -10,7 +10,7 @@ window.addEventListener('load', async () => {
       check(!row?.error, method + ' ' + row?.error);
       return row;
     };
-    check(Object.keys(api).length === 55, 'Missing API methods');
+    check(Object.keys(api).length === 57, 'Missing API methods');
     const [project] = await call('listProjects');
     const p = project.path;
     check(project.name === 'Demo åäö', 'Unexpected profile');
@@ -109,6 +109,13 @@ window.addEventListener('load', async () => {
       }
       if (section === 'shell') await waitFor('Code search', () => document.querySelector('#code-search').textContent);
     }
+    document.querySelector('#ask').click();
+    await waitFor('Ask AgentIde', () => shown() === 'chat' && document.querySelector('#title-project').textContent === 'Ask AgentIde' && document.querySelector('.welcome-steps').children.length === 3);
+    check(!document.querySelector('#chat-section').hidden && !document.querySelector('#model-pill').offsetParent, 'Ask AgentIde shows project controls');
+    const { path: ask } = await call('assistant');
+    check((await api.initBeads(ask)).error, 'Ask AgentIde can change its folder');
+    document.querySelector('.project-row').click();
+    await waitFor('Back to the project', () => shown() === 'page' && document.querySelector('#title-project').textContent === project.name);
     document.querySelector('#new-chat').click();
     check(shown() === 'chat', 'New chat did not open');
     await waitFor('Chat context', () => document.querySelectorAll('#run-panel .context-section').length >= 3);
