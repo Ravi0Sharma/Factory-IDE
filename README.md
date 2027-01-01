@@ -15,7 +15,7 @@ Each project has these pages in the sidebar:
 | **Board** | Runs and tasks by stage: Intake, Triage, Plan, Build, Verify, Review, Ready. |
 | **Runs** | Every run with its stage, state, checks, changes and cost. |
 | **Dependencies** | Which folders and files use which, kept up to date. Changed files and the files that use them are marked. |
-| **Metrics** | Runs, time to ready, checks and cost, counted from the project's own runs. |
+| **Metrics** | Ready first try, held up, cost per ready run and time per station, compared with the period before. |
 | **Factory** | The pipeline as a diagram. Edit stations, rules and checks, try them on files, then approve them. |
 
 The panel next to a chat shows its run, task, other chats, skills and context. **Settings** holds the app's agents and permissions, and the project's skills, memory, tasks and shell output.
