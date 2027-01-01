@@ -1,6 +1,7 @@
 mod attachments;
 mod beads;
 pub mod chat;
+pub mod demo;
 mod evals;
 pub mod factory;
 mod integrations;
