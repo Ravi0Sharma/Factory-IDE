@@ -12,7 +12,7 @@ import { StepEditor } from './StepEditor'
 const about: Record<Station, string> = {
   triage: 'Sets the goal, the allowed files and how to verify.', plan: 'Splits the work into milestones.', build: 'Makes the change, one milestone at a time.',
   risk: 'Finds what the change affects and sets its risk. Runs without an agent.', verify: 'Runs the required checks in a temporary copy. Runs without an agent.',
-  review: 'A separate agent reviews the verified change, when the rules ask for it.', human: 'You approve the verified change. Always required at high risk.', ready: 'All requirements are met.',
+  review: 'A separate agent reviews the verified change when the rules ask for it, and always before you have to approve. At high risk, Security or Tests can join.', human: 'You approve the verified change. Always required at high risk.', ready: 'All requirements are met.',
 }
 const agentStations: Station[] = ['triage', 'plan', 'build', 'review']
 const conditions: [Condition, string][] = [['pass', 'Passed'], ['review', 'Review required'], ['high', 'High risk'], ['notHigh', 'Not high risk'], ['repair', 'Repair needed']]
