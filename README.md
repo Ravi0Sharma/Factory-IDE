@@ -47,11 +47,24 @@ Cards that belong to a factory run move with the run. Other cards can be dragged
 | **Security** | Secrets, permissions, unsafe input, new dependencies | The change touches sign-in, secrets, payments, dependencies or file permissions |
 | **Tests** | Changed behavior that no test would catch | A changed file has no test that imports it |
 
-Fixed rules pick the roles from what actually changed, without asking a model. At High risk they join by themselves, up to two roles per run. Otherwise the decision card suggests them and you choose. You can also add them in the contract. Each role starts in a fresh session and only reads. Together they give one answer, so Build gets one list to fix. Reviews have their own token limit under **Factory → Rules**, and **Metrics** shows what each role finds and costs.
+Fixed rules pick the roles from what actually changed, without asking a model. At High risk they join by themselves, up to two roles per run. Otherwise the decision card suggests them and you choose. You can also add them in the contract. Each role starts in a fresh session and gets its own throwaway copy of the change, so it runs the product and the checks itself instead of trusting Build. Together they give one answer, so Build gets one list to fix. Reviews have their own token limit under **Factory → Rules**, and **Metrics** shows what each role finds and costs.
+
+## A run works in its own copy
+
+Build gets real tools: it edits files, runs commands and starts the product. It does that in a copy of the project, and nothing in the project changes before you say yes.
+
+- **Kept inside.** On macOS a sandbox lets Claude Code and Gemini CLI write only in the copy and their own session folders, and keeps them from reading keys such as `~/.ssh`. Codex brings its own sandbox. They can use the network. Checks run in a second copy with the same limits. On other systems Claude Code and Gemini CLI only read, and AgentIde applies their text edits.
+- **Within the contract.** Files the contract does not allow are put back, and the run names them.
+- **Proof.** Pictures and text that an agent, a reviewer or a check saves in `$AGENTIDE_PROOF` are shown next to the decision.
+- **Measured.** A contract can ask for a number, such as at most 1. A check prints `agentide-measure 0.8`, and runs before and after Build. Passing tests are then not enough.
+- **Your yes puts it in.** The change becomes one commit with only its own files, on the branch you have checked out. Nothing is pushed. If those files already had changes of yours, or Git says no, the files are put in without a commit and the run says why.
+- **If the project has moved on**, the new files are taken in and everything is checked again. If the same lines changed, Build gets to put them together and you are asked again.
+
+The token limit counts what is new in each turn, not what is read from the cache.
 
 ## After Ready
 
-AgentIde does not commit. It reads Git to find the commit a run ended up in, and then follows the change for 7 days:
+AgentIde reads Git to find the commit a run ended up in, and then follows the change for 7 days:
 
 - **Held up** – nothing happened to it.
 - **Reworked** – the run was reopened, the commit was reverted, or at least half of its files changed again.
@@ -61,7 +74,7 @@ AgentIde does not commit. It reads Git to find the commit a run ended up in, and
 
 - **Earlier runs:** Plan and Build are told about earlier runs on the same files that failed, stopped or were sent back.
 - **Lessons:** with automatic memory on, a run that had problems becomes one short note. Agents only see it after you approve it.
-- **Skills:** when the same check error shows up in three runs and one of them solved it, AgentIde proposes a skill. It stays off until you approve it.
+- **Guards:** when the same check error shows up in three runs, or two runs on the same file are sent back, Home suggests a change that stops it: a type, a lint rule or a test. Yes writes a contract for you to approve. No puts it away for good.
 - **Changed files:** an approved note is flagged when its files have changed since.
 - **What runs used:** every run lists the notes and skills it was given, and Metrics compares runs with and without them.
 
@@ -74,6 +87,8 @@ AgentIde does not commit. It reads Git to find the commit a run ended up in, and
 ## Code
 
 `desktop/src-tauri` is the Rust core and `desktop/renderer` the window. Home, Runs, Dependencies, Metrics and Factory are a React app in `factory-overview/`, which `npm start` in `desktop/` builds and shows in a frame. They read the same project data as the Board.
+
+[TESTING.md](TESTING.md) says how to check a change and where each feature is. `node scripts/drive.mjs --help` in `desktop/` starts the app in an empty profile, clicks, types and takes pictures, which is how agents test it. AgentIde's own rules are in `.agentide/factory.json`, so it can be built in itself: open this folder and approve them under **Factory**.
 
 The generated demo data those pages used to show is saved in [docs/synthetic-data.md](docs/synthetic-data.md).
 
@@ -128,10 +143,11 @@ Home collects everything that waits for you in the project, from runs and from a
 
 | Card | Keys |
 |---|---|
-| **Decision** on a run, with its risk, checks and what each role said | `Y` yes, `N` no, `A` ask the suggested role first, `L` later |
+| **Decision** on a run, with its risk, checks, proof and what each role said | `Y` yes, `N` no, `A` ask the suggested role first, `L` later |
 | **Question** from an agent | `1`–`9` pick an option, `R` other answer, `O` open chat, `L` later |
 | **Needs your hands**, something only you can do | `Y` done, `R` other answer, `O` open chat, `L` later |
 | **New reply** or an error | `Y` got it, `R` reply, `O` open chat, `L` later |
+| **Something that keeps coming back** | `Y` write a contract that stops it, `N` no, `L` later |
 
 Replies count as read when you open the chat. Questions stay until you answer or dismiss them. Agents ask by ending a reply with an `[[ask]]` or `[[todo]]` block, which AgentIde tells them about. Stations in a run report through the run instead.
 
@@ -145,4 +161,6 @@ For decisions:
 
 - **Assisted** – you approve every step.
 - **Factory** (default) – runs until done or a decision is needed.
-- **Autonomous** – pulls approved tasks from the queue.
+- **Autonomous** – pulls approved tasks from the queue, and waits for your yes before anything goes into the project. The queue pauses after two failures in a row, or when a check cannot run.
+
+Under **Factory → Rules** you choose how many runs may work at the same time, up to three, and whether an approved task starts the queue by itself.
