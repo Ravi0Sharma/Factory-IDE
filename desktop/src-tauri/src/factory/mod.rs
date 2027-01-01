@@ -2,6 +2,7 @@ mod config;
 mod edits;
 mod graph;
 mod inventory;
+mod outcome;
 mod policy;
 mod roles;
 mod run;
@@ -179,6 +180,7 @@ fn stopped(cancel: &Cancellation) -> bool {
 pub struct Factory {
     running: Mutex<HashMap<PathBuf, Arc<Cancellation>>>,
     queues: Mutex<HashMap<String, Value>>,
+    logs: Mutex<HashMap<PathBuf, outcome::Cached>>,
 }
 struct Operation<'a> {
     factory: &'a Factory,

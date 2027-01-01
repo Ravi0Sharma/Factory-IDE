@@ -1274,6 +1274,8 @@ fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
         costs.push(chat["id"].clone());
     }
     let run = b.expect("triage", "open", "");
+    assert_eq!((&run["rejected"], &run["reopened"]), (&json!(0), &json!(0)));
+    assert_eq!(run["outcome"], Value::Null);
     assert_eq!(run["id"], "bead-demo-1");
     assert_eq!(run["beadId"], "demo-1");
     assert_eq!(run["managed"], false);
@@ -1292,12 +1294,24 @@ fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
         &mut t["run"]["history"],
         json!({"at":now(),"station":"verify","results":["SECRET"],"contract":{"goal":"SECRET"}}),
     );
+    for event in [
+        json!({"station":"human","ok":false,"feedback":"SECRET"}),
+        json!({"at":now(),"station":"ready"}),
+        json!({"at":now(),"station":"plan"}),
+    ] {
+        push(&mut t["run"]["history"], event);
+    }
     b.put("bead-demo-1", &t);
     let run = b.run();
     assert_eq!(run["managed"], true);
     assert_eq!(run["chatId"], first["id"]);
     assert_eq!(run["title"], "First");
     assert_eq!(run["changes"], json!(["renderer/style.css"]));
+    assert_eq!((&run["rejected"], &run["reopened"]), (&json!(1), &json!(1)));
+    assert_eq!(
+        run["outcome"],
+        json!({"state":"reworked","reason":"Reopened after Ready.","commit":null,"committedAt":null})
+    );
     assert!(!run.to_string().contains("SECRET"), "{run}");
     assert!(
         arr(&run["history"])

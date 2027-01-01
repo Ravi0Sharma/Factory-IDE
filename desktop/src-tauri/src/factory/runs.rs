@@ -245,6 +245,12 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
         .iter()
         .map(|bead| (format!("bead-{}", s(&bead["id"])), bead))
         .collect::<HashMap<_, _>>();
+    // Every run counts here, because a deleted chat does not undo its change.
+    let finished_runs = tasks
+        .iter()
+        .filter_map(|(id, t)| outcome::Run::new(id, t.as_ref().ok()?))
+        .collect::<Vec<_>>();
+    let outcomes = outcome::outcomes(core, project, &finished_runs);
     tasks.retain(|id, _| beads.contains_key(id) || linked.contains_key(id));
     let ids = tasks
         .keys()
@@ -359,6 +365,9 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
                 "reviewTokenLimit":r["limits"].is_object().then(||run::review_limit(r)),
                 "suggested":arr(&r["assessment"]["suggested"]),
                 "reviews":history.iter().filter(|event|event["station"]=="review").flat_map(roles::verdicts).map(|v|json!({"id":v["id"],"ok":v["ok"]==true,"tokens":v["tokens"],"costUsd":v["costUsd"]})).collect::<Vec<_>>(),
+                "rejected":outcome::rejections(r).len(),
+                "reopened":outcome::reopened(r),
+                "outcome":outcomes.get(id),
                 "costUsd":(!costs.is_empty()).then(||costs.iter().sum::<f64>()),
                 "checks":arr(&r["results"]).iter().map(|check|json!({"id":check["id"],"status":check["status"],"durationMs":check["durationMs"]})).collect::<Vec<_>>(),
                 "history":history.iter().map(|event|json!({"at":event["at"],"station":event["station"]})).collect::<Vec<_>>(),
