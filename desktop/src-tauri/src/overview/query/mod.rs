@@ -5,6 +5,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 mod metrics;
+mod run_logs;
 mod runs;
 
 /// Answers one query. `args` is the query's JSON argument object (or null).
@@ -13,6 +14,7 @@ pub fn query(method: &str, args: &Value) -> Result<Value> {
         "runs.filter" => runs::filter(&parse(args)?),
         "runs.pinned" => Ok(runs::pinned()),
         "runs.recent" => Ok(runs::recent(&parse(args)?)),
+        "runLogs.build" => run_logs::build(&required(args)?),
         "metrics.view"
         | "metrics.totals"
         | "metrics.points"
