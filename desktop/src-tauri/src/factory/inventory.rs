@@ -97,30 +97,40 @@ fn file_mode(stat: &fs::Metadata) -> u32 {
         }
     }
 }
-fn index(root: &Path) -> Result<BTreeMap<String, String>> {
+// Bounded in time and size. More than the limit means that there was more to read.
+pub fn git(
+    root: &Path,
+    args: &[&str],
+    timeout: std::time::Duration,
+    limit: usize,
+) -> Result<(bool, Vec<u8>)> {
     use std::process::Stdio;
-    let mut child = crate::chat::command("git");
-    let mut child = child
+    let mut command = crate::chat::command("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let mut child = command
         .args([
             "--no-optional-locks",
+            "--no-pager",
             "-c",
             "core.fsmonitor=false",
-            "ls-files",
-            "--stage",
-            "-z",
-            "--",
-            ".",
         ])
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    let stdout = child.stdout.take().context("Missing Git index output")?;
+    let stdout = child.stdout.take().context("Missing Git output")?;
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         stdout
-            .take(32 * 1024 * 1024 + 1)
+            .take(limit as u64 + 1)
             .read_to_end(&mut bytes)
             .map(|_| bytes)
     });
@@ -129,20 +139,27 @@ fn index(root: &Path) -> Result<BTreeMap<String, String>> {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if start.elapsed() >= std::time::Duration::from_secs(15) {
+        if start.elapsed() >= timeout {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("Git index timed out");
+            bail!("Git timed out");
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(5));
     };
     let bytes = reader
         .join()
         .map_err(|_| anyhow::anyhow!("Git output reader failed"))??;
-    ensure!(
-        status.success() && bytes.len() <= 32 * 1024 * 1024,
-        "Unable to read Git index"
-    );
+    Ok((status.success(), bytes))
+}
+fn index(root: &Path) -> Result<BTreeMap<String, String>> {
+    const LIMIT: usize = 32 * 1024 * 1024;
+    let (ok, bytes) = git(
+        root,
+        &["ls-files", "--stage", "-z", "--", "."],
+        std::time::Duration::from_secs(15),
+        LIMIT,
+    )?;
+    ensure!(ok && bytes.len() <= LIMIT, "Unable to read Git index");
     let mut index = BTreeMap::new();
     for line in std::str::from_utf8(&bytes)?
         .split('\0')
