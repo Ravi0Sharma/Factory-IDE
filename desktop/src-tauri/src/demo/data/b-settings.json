@@ -1,0 +1,394 @@
+{
+ "factorySections": [
+  {
+   "id": "general",
+   "label": "General info",
+   "keywords": "name uid foreman avatar pull request author follow-ups"
+  },
+  {
+   "id": "worker-defaults",
+   "label": "Worker defaults",
+   "keywords": "harness model host runner secrets mcps"
+  },
+  {
+   "id": "scorer-defaults",
+   "label": "Scorer defaults",
+   "keywords": "harness model judge runner secrets mcps"
+  },
+  {
+   "id": "integrations",
+   "label": "Factory integrations",
+   "keywords": "github slack linear aws google cloud gcp"
+  },
+  {
+   "id": "runners",
+   "label": "Runners",
+   "keywords": "cloud linux vcpu machine"
+  },
+  {
+   "id": "compute",
+   "label": "Compute",
+   "keywords": "cpu memory sandboxes prewarmed agents"
+  },
+  {
+   "id": "access",
+   "label": "Access",
+   "keywords": "people roles members admin editor"
+  },
+  {
+   "id": "danger-zone",
+   "label": "Danger zone",
+   "keywords": "delete factory"
+  }
+ ],
+ "settingsSections": [
+  {
+   "id": "account",
+   "label": "Account"
+  },
+  {
+   "id": "interface",
+   "label": "Interface and theme"
+  },
+  {
+   "id": "integrations",
+   "label": "Integrations"
+  },
+  {
+   "id": "privacy",
+   "label": "Privacy"
+  },
+  {
+   "id": "api-keys",
+   "label": "Factory API keys"
+  },
+  {
+   "id": "networking",
+   "label": "Networking"
+  },
+  {
+   "id": "compute",
+   "label": "Compute"
+  },
+  {
+   "id": "billing",
+   "label": "Billing and usage"
+  }
+ ],
+ "teamPages": [
+  {
+   "id": "mcps",
+   "path": "/mcps",
+   "label": "MCPs and apps"
+  },
+  {
+   "id": "agent-harnesses",
+   "path": "/agent-harnesses",
+   "label": "Agent harnesses"
+  },
+  {
+   "id": "secrets",
+   "path": "/secrets",
+   "label": "Secrets"
+  }
+ ],
+ "integrations": [
+  {
+   "id": "github",
+   "name": "GitHub",
+   "group": "Git providers",
+   "connected": true,
+   "description": "Read code and open pull requests.",
+   "detail": "acme-eng · 3 repositories"
+  },
+  {
+   "id": "slack",
+   "name": "Slack",
+   "group": "Communication",
+   "connected": true,
+   "description": "Take requests from channels and reply in threads.",
+   "detail": "Acme workspace · #eng-requests"
+  },
+  {
+   "id": "linear",
+   "name": "Linear",
+   "group": "Task management",
+   "connected": true,
+   "description": "Pick up issues and post progress back.",
+   "detail": "Team Engineering"
+  },
+  {
+   "id": "aws",
+   "name": "AWS",
+   "group": "Cloud providers",
+   "connected": false,
+   "description": "Let workers reach resources in your AWS account.",
+   "detail": ""
+  },
+  {
+   "id": "gcp",
+   "name": "Google Cloud",
+   "group": "Cloud providers",
+   "connected": false,
+   "description": "Let workers reach resources in your Google Cloud project.",
+   "detail": ""
+  }
+ ],
+ "integrationGroups": [
+  "Git providers",
+  "Communication",
+  "Task management",
+  "Cloud providers"
+ ],
+ "githubRepos": [
+  {
+   "name": "acme-eng/storefront",
+   "language": "TypeScript",
+   "visibility": "Private",
+   "lastActivity": "2026-11-01T10:48:00Z"
+  },
+  {
+   "name": "acme-eng/payments-api",
+   "language": "Go",
+   "visibility": "Private",
+   "lastActivity": "2026-11-01T09:12:00Z"
+  },
+  {
+   "name": "acme-eng/mobile-app",
+   "language": "Kotlin and Swift",
+   "visibility": "Private",
+   "lastActivity": "2026-10-31T16:30:00Z"
+  }
+ ],
+ "threadReplyModes": [
+  {
+   "id": "mentions",
+   "label": "Mentions only",
+   "description": "Reply in a thread only when someone mentions the factory again."
+  },
+  {
+   "id": "auto",
+   "label": "Auto-respond",
+   "description": "Follow the thread it started in and answer when a reply looks meant for it."
+  },
+  {
+   "id": "always",
+   "label": "Always respond",
+   "description": "Answer every new message in threads the factory is part of."
+  }
+ ],
+ "slackReactions": [
+  {
+   "event": "Message received",
+   "emoji": "👀",
+   "description": "The request was picked up."
+  },
+  {
+   "event": "Reply acknowledged",
+   "emoji": "👍",
+   "description": "A follow-up in the thread was read."
+  },
+  {
+   "event": "Succeeded",
+   "emoji": "🚀",
+   "description": "The run finished with a result."
+  },
+  {
+   "event": "Cancelled",
+   "emoji": null,
+   "description": "Someone stopped the run."
+  }
+ ],
+ "stageReactions": [
+  {
+   "stage": "Triage",
+   "emoji": "🔍"
+  },
+  {
+   "stage": "Plan",
+   "emoji": "📝"
+  },
+  {
+   "stage": "Implement",
+   "emoji": "🛠️"
+  },
+  {
+   "stage": "Review",
+   "emoji": "🧐"
+  },
+  {
+   "stage": "Recap",
+   "emoji": null
+  }
+ ],
+ "emojiChoices": [
+  "👀",
+  "👍",
+  "🚀",
+  "✅",
+  "🎉",
+  "🔍",
+  "📝",
+  "🛠️",
+  "🧐",
+  "⏳",
+  "❌",
+  "🙏"
+ ],
+ "linearTeams": [
+  {
+   "id": "eng",
+   "name": "Engineering",
+   "key": "ACME",
+   "members": 18
+  },
+  {
+   "id": "mobile",
+   "name": "Mobile",
+   "key": "MOB",
+   "members": 6
+  },
+  {
+   "id": "payments",
+   "name": "Payments",
+   "key": "PAY",
+   "members": 5
+  },
+  {
+   "id": "design",
+   "name": "Design",
+   "key": "DES",
+   "members": 4
+  }
+ ],
+ "selectedLinearTeam": "eng",
+ "activeSandboxes": [
+  {
+   "id": "sbx_7f2a",
+   "worker": "implementer",
+   "runner": "cloud-linux-large",
+   "vcpu": 8,
+   "memoryGb": 32,
+   "startedAt": "2026-11-01T10:31:00Z",
+   "runTitle": "Add saved carts for signed-in users"
+  },
+  {
+   "id": "sbx_3c91",
+   "worker": "triage",
+   "runner": "cloud-linux",
+   "vcpu": 4,
+   "memoryGb": 16,
+   "startedAt": "2026-11-01T11:36:00Z",
+   "runTitle": "Investigate p95 latency spike on /v1/charges"
+  },
+  {
+   "id": "sbx_a044",
+   "worker": "foreman",
+   "runner": "cloud-linux",
+   "vcpu": 4,
+   "memoryGb": 16,
+   "startedAt": "2026-11-01T10:25:00Z",
+   "runTitle": "Add saved carts for signed-in users"
+  },
+  {
+   "id": "sbx_51de",
+   "worker": "foreman",
+   "runner": "cloud-linux",
+   "vcpu": 4,
+   "memoryGb": 16,
+   "startedAt": "2026-11-01T11:35:00Z",
+   "runTitle": "Investigate p95 latency spike on /v1/charges"
+  },
+  {
+   "id": "sbx_c8b0",
+   "worker": "reviewer",
+   "runner": "cloud-linux",
+   "vcpu": 4,
+   "memoryGb": 16,
+   "startedAt": "2026-11-01T11:52:00Z",
+   "runTitle": "Review PR #1207: redact search queries"
+  }
+ ],
+ "computeQuota": {
+  "vcpu": 64,
+  "memoryGb": 256
+ },
+ "prewarmPools": [
+  {
+   "runner": "cloud-linux",
+   "warm": 3,
+   "utilization": {
+    "1h": 0.82,
+    "24h": 0.71,
+    "7d": 0.64
+   }
+  },
+  {
+   "runner": "cloud-linux-large",
+   "warm": 1,
+   "utilization": {
+    "1h": 0.55,
+    "24h": 0.48,
+    "7d": 0.42
+   }
+  }
+ ],
+ "computeRanges": [
+  {
+   "id": "1h",
+   "label": "Last hour"
+  },
+  {
+   "id": "24h",
+   "label": "Last 24 hours"
+  },
+  {
+   "id": "7d",
+   "label": "Last 7 days"
+  }
+ ],
+ "accessRoles": {
+  "maya": "Admin",
+  "jonas": "Editor",
+  "priya": "Editor",
+  "leo": "Factory user",
+  "sam": "Factory user"
+ },
+ "harnessKeys": [
+  {
+   "harness": "Claude Code",
+   "secret": "ANTHROPIC_API_KEY",
+   "provider": "Anthropic"
+  },
+  {
+   "harness": "Codex",
+   "secret": null,
+   "provider": "OpenAI"
+  },
+  {
+   "harness": "Pi",
+   "secret": null,
+   "provider": "Any OpenAI-compatible provider"
+  }
+ ],
+ "personalIntegrations": [
+  {
+   "id": "github",
+   "name": "GitHub",
+   "connected": true,
+   "account": "maya-chen"
+  },
+  {
+   "id": "slack",
+   "name": "Slack",
+   "connected": true,
+   "account": "maya.chen@acme.example"
+  },
+  {
+   "id": "linear",
+   "name": "Linear",
+   "connected": false,
+   "account": ""
+  }
+ ]
+}
