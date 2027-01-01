@@ -29,7 +29,17 @@ Cards that belong to a factory run move with the run. Other cards can be dragged
 | **Intake → Triage** | Beads collects tasks. Triage sets the goal, allowed files and how to verify. |
 | **Plan → Build** | Plan splits the work into milestones. Build does one at a time. |
 | **Blast Radius → Verify** | Finds affected parts and picks tests. Lint, format and type checks run before the tests. When in doubt, the highest risk applies. |
-| **Review → Ready** | A separate agent reviews when needed. Ready requires passing checks, and a human decision at High risk. |
+| **Review → Ready** | A separate agent reviews when needed, and always before you have to approve. Ready requires passing checks, and a human decision at High risk. |
+
+### Who reviews
+
+| Role | Looks for | Fits when |
+|---|---|---|
+| **Reviewer** | Unmet criteria, broken callers, missing cases | The rules ask for it, or you have to approve |
+| **Security** | Secrets, permissions, unsafe input, new dependencies | The change touches sign-in, secrets, payments, dependencies or file permissions |
+| **Tests** | Changed behavior that no test would catch | A changed file has no test that imports it |
+
+Fixed rules pick the roles from what actually changed, without asking a model. At High risk they join by themselves, up to two roles per run. Otherwise the decision card suggests them and you choose. You can also add them in the contract. Each role starts in a fresh session and only reads. Together they give one answer, so Build gets one list to fix. Reviews have their own token limit under **Factory → Rules**, and **Metrics** shows what each role finds and costs.
 
 ## How AgentIde steers the work
 
@@ -94,7 +104,7 @@ Home collects everything that waits for you in the project, from runs and from a
 
 | Card | Keys |
 |---|---|
-| **Decision** on a run, with its risk, checks and the reviewer's verdict | `Y` yes, `N` no, `L` later |
+| **Decision** on a run, with its risk, checks and what each role said | `Y` yes, `N` no, `A` ask the suggested role first, `L` later |
 | **Question** from an agent | `1`–`9` pick an option, `R` other answer, `O` open chat, `L` later |
 | **Needs your hands**, something only you can do | `Y` done, `R` other answer, `O` open chat, `L` later |
 | **New reply** or an error | `Y` got it, `R` reply, `O` open chat, `L` later |
