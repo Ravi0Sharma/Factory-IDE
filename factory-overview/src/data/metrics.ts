@@ -1,6 +1,8 @@
 // Metrics data (spec: Exempeldata → Mätserier and Topplistor).
-// The Rust backend parses the weekly CSV from the spec and spreads it over days (dataset key `metrics`). This module
-// sums any date range (presets or a custom calendar range), compares it with the previous period and buckets it for charts.
+// The Rust backend parses the weekly CSV from the spec and spreads it over days (dataset key `metrics`), and its
+// metrics queries (overview/query/metrics.rs) sum any date range, compare it with the previous period and bucket it
+// for charts. This module holds the data, the types and the date range presets.
+import { query } from '@/api/overview'
 import { clockNow } from '@/lib/clock'
 import { ds } from './source'
 import type { PersonId } from './types'
@@ -110,29 +112,8 @@ export const mostExpensivePrs = d.mostExpensivePrs
 // Agent hours split by worker for the stacked "Agent hours" chart.
 export const agentHourShare = d.agentHourShare
 
-// ---------- Aggregation ----------
+// ---------- Aggregation (Rust queries) ----------
 export type Range = { from: string; to: string }
-
-function shares(f: MetricFilters) {
-  const u = f.users.length ? f.users.reduce((a, id) => a + (userShare[id as PersonId] ?? 0), 0) : 1
-  const a = f.automations.length ? f.automations.reduce((s, id) => s + (automationShare[id] ?? 0), 0) : 1
-  return u * a
-}
-// How the selected people/automations differ from the factory average in cost per merged PR.
-function costPerPrFactor(f: MetricFilters) {
-  const overallUsers = costPerPrByUser.reduce((s, r) => s + r.value * userShare[r.id], 0)
-  let factor = 1
-  if (f.users.length) {
-    const sel = costPerPrByUser.filter((r) => f.users.includes(r.id))
-    const w = sel.reduce((s, r) => s + userShare[r.id], 0)
-    if (w > 0) factor *= sel.reduce((s, r) => s + r.value * userShare[r.id], 0) / w / overallUsers
-  }
-  if (f.automations.length) {
-    const vals = f.automations.map((id) => costPerPrByAutomation.find((r) => r.id === id)?.value ?? 17.93)
-    factor *= vals.reduce((a, b) => a + b, 0) / vals.length / 17.93
-  }
-  return factor
-}
 
 export type Totals = {
   days: number
@@ -146,119 +127,34 @@ export type Totals = {
   scorer: Record<ScorerName, { n: number; pass: number; rate: number | null }>
 }
 
-const inRange = (r: Range) => days.filter((d) => d.day >= r.from && d.day <= r.to)
+export type ChartPoint = Record<string, number | string | null> & { date: string }
 
-function weighted(rows: DayRow[], key: 'costPerPr' | 'kickoff' | 'firstReview' | 'reviewToMerge' | 'cycle' | 'revertRate' | 'touchpoints') {
-  const w = rows.reduce((s, r) => s + r.merged, 0)
-  if (!rows.length) return null
-  if (w === 0) return rows.reduce((s, r) => s + r[key], 0) / rows.length
-  return rows.reduce((s, r) => s + r[key] * r.merged, 0) / w
+export type MetricsView = {
+  cur: Totals
+  prev: Totals
+  points: ChartPoint[]
+  daily: ChartPoint[]
+  weeklyPts: ChartPoint[]
+  weekly: boolean
+  // Spend per automation over time (User filter only), one key per automation id.
+  spendByAutomation: ChartPoint[]
 }
 
-export function totals(range: Range, f: MetricFilters = { users: [], automations: [] }): Totals {
-  const rows = inRange(range)
-  const k = shares(f)
-  const sum = (key: 'total' | 'inference' | 'compute' | 'platform' | 'agentSeconds' | 'runs' | 'merged' | 'opened' | 'abandoned') => rows.reduce((s, r) => s + r[key], 0) * k
-  const merged = Math.round(sum('merged'))
-  const total = sum('total')
-  const agentSeconds = sum('agentSeconds')
-  const costPerPr = merged ? (weighted(rows, 'costPerPr') ?? 0) * costPerPrFactor(f) : null
-  const kickoff = merged ? weighted(rows, 'kickoff') : null
-  const firstReview = merged ? weighted(rows, 'firstReview') : null
-  const cycle = merged ? weighted(rows, 'cycle') : null
-  // The end-to-end cycle is split in three steps; the last step is what remains of the weighted cycle time.
-  const reviewToMerge = cycle !== null && kickoff !== null && firstReview !== null ? cycle - kickoff - firstReview : null
-  const weekCycles = buckets(range, 'week').filter((b) => b.rows.some((r) => r.merged > 0)).map((b) => b.rows[0].cycle)
-  const scorer = Object.fromEntries((Object.keys(scorerEvaluations) as ScorerName[]).map((s) => {
-    const n = Math.round(rows.reduce((a, r) => a + r.evals[s].n, 0) * k)
-    const pass = Math.round(rows.reduce((a, r) => a + r.evals[s].pass, 0) * k)
-    return [s, { n, pass, rate: n ? pass / n : null }]
-  })) as Totals['scorer']
-  const evaluated = Object.values(scorer).reduce((a, s) => a + s.n, 0)
-  const passed = Object.values(scorer).reduce((a, s) => a + s.pass, 0)
-  return {
-    days: rows.length,
-    total, inference: sum('inference'), compute: sum('compute'), platform: sum('platform'),
-    agentSeconds, runs: Math.round(sum('runs')),
-    merged, opened: Math.round(sum('opened')), abandoned: Math.round(sum('abandoned')),
-    costPerPr, prsPer1k: costPerPr ? 1000 / costPerPr : null, agentHoursPerPr: merged ? agentSeconds / 3600 / merged : null,
-    kickoff, firstReview, reviewToMerge, cycle, medianCycle: weekCycles.length ? median(weekCycles) : null,
-    revertRate: merged ? weighted(rows, 'revertRate') : null, touchpoints: merged ? weighted(rows, 'touchpoints') : null,
-    evaluated, passRate: evaluated ? passed / evaluated : null, scorer,
-  }
-}
+const none: MetricFilters = { users: [], automations: [] }
 
-export function median(list: number[]) {
-  const s = [...list].sort((a, b) => a - b)
-  const mid = Math.floor(s.length / 2)
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
-}
-
-export function previousRange(r: Range): Range {
-  const n = daysBetween(r.from, r.to)
-  return { from: addDays(r.from, -n), to: addDays(r.from, -1) }
-}
+// Everything the Metrics page shows for a range and filter selection.
+export const metricsView = (range: Range, filters: MetricFilters = none) => query<MetricsView>('metrics.view', { range, filters })
+export const totals = (range: Range, filters: MetricFilters = none) => query<Totals>('metrics.totals', { range, filters })
+export const chartPoints = (range: Range, filters: MetricFilters = none, granularity?: 'day' | 'week') =>
+  query<ChartPoint[]>('metrics.points', { range, filters, granularity })
+// Bucket keys: days up to 31 days, otherwise weeks starting on Monday.
+export const buckets = (range: Range, granularity?: 'day' | 'week') => query<string[]>('metrics.buckets', { range, granularity })
+export const previousRange = (range: Range) => query<Range>('metrics.previousRange', { range })
 
 // Relative change; null when there is nothing to compare against.
 export function change(current: number | null, previous: number | null) {
   if (current === null || previous === null || previous === 0) return null
   return (current - previous) / previous
-}
-
-// ---------- Chart buckets ----------
-
-export type Bucket = { key: string; from: string; to: string; label: string; rows: DayRow[] }
-
-// Daily points up to 31 days, otherwise weeks starting on Monday (matching the CSV).
-export function buckets(range: Range, granularity?: 'day' | 'week'): Bucket[] {
-  const rows = inRange(range)
-  const g = granularity ?? (daysBetween(range.from, range.to) <= 31 ? 'day' : 'week')
-  const out: Bucket[] = []
-  for (const r of rows) {
-    const dow = (new Date(dayMs(r.day)).getUTCDay() + 6) % 7
-    const key = g === 'day' ? r.day : addDays(r.day, -dow)
-    let b = out[out.length - 1]
-    if (!b || b.key !== key) { b = { key, from: r.day, to: r.day, label: key, rows: [] }; out.push(b) }
-    b.rows.push(r)
-    b.to = r.day
-  }
-  return out
-}
-
-export type ChartPoint = Record<string, number | string | null> & { date: string }
-
-export function chartPoints(range: Range, f: MetricFilters, granularity?: 'day' | 'week'): ChartPoint[] {
-  const k = shares(f)
-  const cf = costPerPrFactor(f)
-  return buckets(range, granularity).map((b) => {
-    const s = (fn: (r: DayRow) => number) => b.rows.reduce((a, r) => a + fn(r), 0)
-    const merged = s((r) => r.merged) * k
-    const hours = (s((r) => r.agentSeconds) * k) / 3600
-    const point: ChartPoint = {
-      date: b.key,
-      total: s((r) => r.total) * k,
-      inference: s((r) => r.inference) * k,
-      compute: s((r) => r.compute) * k,
-      platform: s((r) => r.platform) * k,
-      hours,
-      opened: Math.round(s((r) => r.opened) * k),
-      shipped: Math.round(merged),
-      abandoned: Math.round(s((r) => r.abandoned) * k),
-      costPerPr: merged ? (weighted(b.rows, 'costPerPr') ?? 0) * cf : null,
-      cycle: weighted(b.rows, 'cycle'),
-      kickoff: weighted(b.rows, 'kickoff'),
-      firstReview: weighted(b.rows, 'firstReview'),
-      reviewToMerge: weighted(b.rows, 'reviewToMerge'),
-      revertRate: weighted(b.rows, 'revertRate'),
-      touchpoints: weighted(b.rows, 'touchpoints'),
-    }
-    for (const a of agentHourShare) point[a.key] = hours * a.share
-    for (const sc of Object.keys(scorerEvaluations) as ScorerName[]) {
-      const n = s((r) => r.evals[sc].n)
-      point[sc] = n ? s((r) => r.evals[sc].pass) / n : null
-    }
-    return point
-  })
 }
 
 // ---------- Date range presets ----------

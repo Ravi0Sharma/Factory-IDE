@@ -4,10 +4,9 @@ import { ChevronDown } from 'lucide-react'
 import { useMemo } from 'react'
 import { Button as AriaButton } from 'react-aria-components'
 import { useSearchParams } from 'react-router'
-import { fake } from '@/api/client'
 import { SearchableMultiSelect } from '@/components/menu'
 import { Avatar, LoadingState, Segmented } from '@/components/ui'
-import { automationOptions, chartPoints, daysBetween, clockToday, parseRange, previousRange, totals, userOptions, type MetricFilters, type Range } from '@/data/metrics'
+import { automationOptions, clockToday, metricsView, parseRange, userOptions, type MetricFilters, type Range } from '@/data/metrics'
 import { people } from '@/data/people'
 import { useListParam, useQueryParam } from '@/lib/url'
 import { Page } from '@/shell/Page'
@@ -55,17 +54,7 @@ export default function Metrics() {
   const query = useQuery({
     queryKey: ['metrics', range, filters],
     placeholderData: keepPreviousData,
-    queryFn: () => fake((): Omit<TabData, 'filters' | 'range'> => {
-      const weekly = daysBetween(range.from, range.to) > 31
-      return {
-        cur: totals(range, filters),
-        prev: totals(previousRange(range), filters),
-        points: chartPoints(range, filters),
-        daily: chartPoints(range, filters, 'day'),
-        weeklyPts: chartPoints(range, filters, 'week'),
-        weekly,
-      }
-    }),
+    queryFn: () => metricsView(range, filters),
   })
   const data: TabData | undefined = query.data && { ...query.data, range, filters }
 
