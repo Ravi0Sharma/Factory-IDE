@@ -26,8 +26,16 @@ echo '{"type":"thread.started","thread_id":"fixture"}'
 case "$request" in
   *"Implement the approved plan."*)
     printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"blue\",\"after\":\"green\"}]}\n\u0060\u0060\u0060"}}' ;;
+  *"Role: "*)
+    case "$*" in *resume*) exit 6;; esac
+    case "$request" in
+      *"Role: Security."*"You check security and nothing else."*|*"You check security and nothing else."*"Role: Security."*) said='No secrets here.' ;;
+      *"Role: Reviewer."*) said='Criteria met.' ;;
+      *) exit 7 ;;
+    esac
+    printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s\\n[[approved]]"}}\n' "$said" ;;
   *"A person said no: Use red"*)
-    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"green\",\"after\":\"red\"}]}\n\u0060\u0060\u0060"}}' ;;
+    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"green\",\"after\":\"red\"},{\"path\":\"renderer/login.css\",\"before\":\"\",\"after\":\"a{}\"}]}\n\u0060\u0060\u0060"}}' ;;
   *) echo '{"type":"item.completed","item":{"type":"agent_message","text":"Plan: edit the theme."}}' ;;
 esac
 echo '{"type":"turn.completed"}'
@@ -65,7 +73,10 @@ echo '{"type":"turn.completed"}'
     let p = dir.to_str().unwrap();
     let core = Core::with_desktop(tmp.path().join("profile"), Arc::new(LocalApproval));
     core.store.add_project(p)?;
-    let config = core.dispatch("getFactory", &[json!(p)])?["config"].clone();
+    let mut config = core.dispatch("getFactory", &[json!(p)])?["config"].clone();
+    config["lines"].as_array_mut().unwrap().push(
+        json!({"name":"Sign-in style","risk":"low","paths":["renderer/login.css"],"required":[]}),
+    );
     assert!(!dir.join(".agentide").exists());
     let activated = core.dispatch("activateFactory", &[json!(p), config])?;
     assert_eq!(activated["active"], true);
@@ -100,6 +111,14 @@ echo '{"type":"turn.completed"}'
     )?;
     let first = report()?;
     assert_eq!(first["next"], "human", "{first}");
+    assert_eq!(first["run"]["review"]["roles"][0]["id"], "reviewer");
+    assert!(
+        act(
+            "role",
+            json!({"version":first["run"]["version"],"role":"security"})
+        )
+        .is_err()
+    );
     let version = &first["run"]["version"];
     assert!(act("reject", json!({"version":"stale","feedback":"Use red"})).is_err());
     assert!(act("reject", json!({"version":version,"feedback":""})).is_err());
@@ -109,6 +128,27 @@ echo '{"type":"turn.completed"}'
     let second = report()?;
     assert_eq!(second["next"], "human", "{second}");
     assert!(act("human", json!({"version":version})).is_err());
+
+    // The new file looks like sign-in, so Security is suggested. It looks only when asked.
+    let (version, run) = (&second["run"]["version"], &second["run"]);
+    assert_eq!(run["assessment"]["suggested"][0]["id"], "security", "{run}");
+    assert_eq!(run["review"]["roles"].as_array().unwrap().len(), 1);
+    act("role", json!({"version":version,"role":"security"}))?;
+    let second = report()?;
+    assert_eq!(second["next"], "human", "{second}");
+    let roles = second["run"]["review"]["roles"].as_array().unwrap();
+    assert_eq!(roles.len(), 2);
+    assert!(
+        roles[1]["feedback"]
+            .as_str()
+            .unwrap()
+            .contains("No secrets here.")
+    );
+    assert!(roles[1]["tokens"].as_u64().unwrap() > 0);
+    assert!(
+        second["run"]["reviewTokens"].as_u64()
+            > second["run"]["review"]["roles"][1]["tokens"].as_u64()
+    );
     act("human", json!({"version":second["run"]["version"]}))?;
     assert_eq!(report()?["decision"]["ready"], true);
     Ok(())

@@ -16,7 +16,7 @@ fn limits(contract: &Value, c: &Value) -> Result<Value> {
             .min(budget[k].as_u64().unwrap_or(u64::MAX))
     };
     Ok(
-        json!({"minutes":cap(&c["taskBudget"]["maxMinutes"],"max_minutes",30),"tokens":cap(&c["taskBudget"]["maxTokens"],"max_tokens",60000),"attempts":cap(&c["maxRepairAttempts"],"max_retries",3).min(3),"repeat":c["pauseAfterSameErrorWithoutProgress"].as_u64().unwrap_or(2).min(2)}),
+        json!({"minutes":cap(&c["taskBudget"]["maxMinutes"],"max_minutes",30),"tokens":cap(&c["taskBudget"]["maxTokens"],"max_tokens",60000),"reviewTokens":c["taskBudget"]["maxReviewTokens"].as_u64().or(c["taskBudget"]["maxTokens"].as_u64()).unwrap_or(60000),"attempts":cap(&c["maxRepairAttempts"],"max_retries",3).min(3),"repeat":c["pauseAfterSameErrorWithoutProgress"].as_u64().unwrap_or(2).min(2)}),
     )
 }
 pub fn new(contract: &Value, c: &Value) -> Result<Value> {
@@ -280,8 +280,18 @@ pub fn gate(r: &Value, state: &Value) -> Value {
             return decision("verify", otherwise(&r["reason"], &reason));
         }
     }
-    if a["requiresReview"] == true && !(r["review"]["ok"] == true && current(r, &r["review"])) {
-        return decision("review", "Independent review required.");
+    let missing = unreviewed(r);
+    if !missing.is_empty() {
+        // Runs from before reviews had their own budget use the ordinary limit.
+        let limit = review_limit(r);
+        if limit > 0 && n(&r["reviewTokens"]) >= limit {
+            return decision("paused", "Review token budget exhausted.");
+        }
+        let names = missing.into_iter().map(roles::name).collect::<Vec<_>>();
+        return decision(
+            "review",
+            format!("Independent review required: {}.", names.join(", ")),
+        );
     }
     let human = r["approval"]["ok"] == true && current(r, &r["approval"]);
     let mut manual = vec![];
@@ -308,6 +318,23 @@ pub fn gate(r: &Value, state: &Value) -> Value {
         return decision("human", "Human approval of the verified change required.");
     }
     decision("ready", "All requirements satisfied.")
+}
+pub fn review_limit(r: &Value) -> u64 {
+    r["limits"]["reviewTokens"]
+        .as_u64()
+        .unwrap_or(n(&r["limits"]["tokens"]))
+}
+// Roles that have not approved exactly this version.
+pub fn unreviewed(r: &Value) -> Vec<&str> {
+    let verdicts = if current(r, &r["review"]) {
+        roles::verdicts(&r["review"])
+    } else {
+        vec![]
+    };
+    roles::required(&r["assessment"])
+        .into_iter()
+        .filter(|id| !verdicts.iter().any(|v| v["id"] == *id && v["ok"] == true))
+        .collect()
 }
 fn failed(r: &mut Value, from: &str, key: String, feedback: String) {
     r["repairFrom"] = json!(from);
@@ -396,28 +423,67 @@ pub fn verify(
     update(r, &state);
     Ok(())
 }
-pub fn review(r: &mut Value, state: &Value, reply: &str) -> Result<()> {
+// One verdict per role that looked. They share one repair, so a change is not sent back once per role.
+pub fn review(r: &mut Value, state: &Value, said: &[Value]) -> Result<()> {
     let g = gate(r, state);
     ensure!(g["next"] == "review", "{}", s(&g["reason"]));
     transition(r, "verify", "review", true, state["plan"] == true)?;
-    let feedback = reply.trim().chars().take(1000).collect::<String>();
-    let ok = re(r"(?:^|\n)\[\[approved\]\]\s*$", reply);
-    let review =
-        json!({"ok":ok,"feedback":feedback,"version":r["version"],"fingerprint":r["fingerprint"]});
-    r["review"] = review.clone();
-    record(r, "review", review);
-    if !ok {
-        failed(
-            r,
-            "review",
-            format!("review {feedback}"),
-            if feedback.is_empty() {
-                "Review requested a change.".into()
+    let new = said
+        .iter()
+        .map(|v| {
+            let mut v = v.clone();
+            let reply = s(&v["reply"]).to_owned();
+            v["ok"] = json!(re(r"(?:^|\n)\[\[approved\]\]\s*$", &reply));
+            v["feedback"] = json!(if reply.trim().is_empty() {
+                "No answer.".to_owned()
             } else {
-                feedback
-            },
-        );
+                reply.trim().chars().take(1000).collect::<String>()
+            });
+            v.as_object_mut().unwrap().shift_remove("reply");
+            v
+        })
+        .collect::<Vec<_>>();
+    let mut verdicts = if current(r, &r["review"]) {
+        roles::verdicts(&r["review"])
+    } else {
+        vec![]
+    };
+    verdicts.retain(|old| !new.iter().any(|v| v["id"] == old["id"]));
+    verdicts.extend(new.iter().cloned());
+    let feedback = |only_problems: bool| {
+        verdicts
+            .iter()
+            .filter(|v| !only_problems || v["ok"] != true)
+            .map(|v| format!("{}: {}", roles::name(s(&v["id"])), s(&v["feedback"])))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    let ok = verdicts.iter().all(|v| v["ok"] == true);
+    let (all, problems) = (feedback(false), feedback(true));
+    r["review"] = json!({"ok":ok,"feedback":all,"roles":verdicts,"version":r["version"],"fingerprint":r["fingerprint"]});
+    record(r, "review", json!({"ok":ok,"roles":new}));
+    if !ok {
+        failed(r, "review", format!("review {problems}"), problems);
     }
+    update(r, state);
+    Ok(())
+}
+// A person says yes to a role that was only suggested.
+pub fn add_role(r: &mut Value, state: &Value, id: &str) -> Result<()> {
+    let g = gate(r, state);
+    ensure!(g["next"] == "human", "{}", s(&g["reason"]));
+    let a = &mut r["assessment"];
+    let role = arr(&a["suggested"])
+        .iter()
+        .find(|role| role["id"] == id)
+        .cloned()
+        .context("That role was not suggested.")?;
+    a["suggested"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|role| role["id"] != id);
+    push(&mut a["roles"], role);
+    a["requiresReview"] = json!(true);
     update(r, state);
     Ok(())
 }

@@ -392,6 +392,16 @@ fn file_fixture(p: &Path, name: &str) {
 fn pass(r: &mut Value, evidence: &Value) {
     r["results"]=json!(arr(&r["assessment"]["checks"]).iter().map(|id|json!({"id":id,"status":"passed","exitCode":0,"version":evidence["version"],"fingerprint":evidence["fingerprint"]})).collect::<Vec<_>>());
 }
+fn said(r: &mut Value, e: &Value, replies: &[(&str, &str)]) {
+    let replies = replies
+        .iter()
+        .map(|(id, reply)| json!({"id":id,"reply":reply,"tokens":5}))
+        .collect::<Vec<_>>();
+    run::review(r, e, &replies).unwrap();
+}
+fn review_passes(r: &mut Value, e: &Value) {
+    said(r, e, &[("reviewer", "[[approved]]")]);
+}
 #[test]
 fn assisted_needs_risk_review_and_human_for_exact_evidence() {
     let p = project();
@@ -401,7 +411,12 @@ fn assisted_needs_risk_review_and_human_for_exact_evidence() {
     assert_eq!(run::gate(&r, &e)["next"], "verify");
     pass(&mut r, &e);
     assert_eq!(run::gate(&r, &e)["next"], "review");
-    run::review(&mut r, &e, "Reviewed\n[[approved]]").unwrap();
+    run::review(
+        &mut r,
+        &e,
+        &[json!({"id":"reviewer","reply":"Reviewed\n[[approved]]"})],
+    )
+    .unwrap();
     assert_eq!(run::gate(&r, &e)["next"], "human");
     let original = e.clone();
     e["version"] = json!("changed");
@@ -420,6 +435,8 @@ fn green_checks_do_not_satisfy_human_evidence_or_stale_files() {
         json!(["Look at rendering",{"check":"unit"}]),
     );
     pass(&mut r, &e);
+    assert_eq!(run::gate(&r, &e)["next"], "review");
+    review_passes(&mut r, &e);
     assert_eq!(
         run::gate(&r, &e)["reason"],
         "Confirm acceptance criteria: Look at rendering"
@@ -437,13 +454,23 @@ fn repairs_are_bounded_and_contract_updates_preserve_accounting() {
     let p = project();
     let (c, mut r, e) = prepared(p.path(), "Factory", "high", json!([{"check":"unit"}]));
     pass(&mut r, &e);
-    run::review(&mut r, &e, "First failure").unwrap();
+    run::review(
+        &mut r,
+        &e,
+        &[json!({"id":"reviewer","reply":"First failure"})],
+    )
+    .unwrap();
     run::begin_build(&mut r, &c, false, true).unwrap();
     let changes = r["changes"].clone();
     let a = r["assessment"].clone();
     run::finish_build(&mut r, true, &changes, &e["version"], &e["fingerprint"], a);
     pass(&mut r, &e);
-    run::review(&mut r, &e, "First failure").unwrap();
+    run::review(
+        &mut r,
+        &e,
+        &[json!({"id":"reviewer","reply":"First failure"})],
+    )
+    .unwrap();
     assert!(s(&run::gate(&r, &e)["reason"]).contains("Repeated failure"));
     assert!(run::begin_build(&mut r, &c, false, true).is_err());
     let started = r["startedAt"].clone();
@@ -475,9 +502,146 @@ fn a_persons_no_goes_back_to_build_without_using_up_repairs() {
     run::finish_build(&mut r, true, &changes, &e["version"], &e["fingerprint"], a);
     run::accept_risk(&mut r);
     pass(&mut r, &e);
+    review_passes(&mut r, &e);
     let mut stale = e.clone();
     stale["version"] = json!("changed");
     assert!(run::reject(&mut r, &stale, "Too late").is_err());
+    assert_eq!(run::gate(&r, &e)["next"], "human");
+}
+#[test]
+fn roles_follow_what_changed() {
+    let ids = |list: &Value| {
+        arr(list)
+            .iter()
+            .map(|r| s(&r["id"]).to_owned())
+            .collect::<Vec<_>>()
+    };
+    for (path, fits) in [
+        ("src/auth/**", true),
+        ("src/oauth.ts", true),
+        ("app/login.tsx", true),
+        (".env.local", true),
+        ("package.json", true),
+        ("src-tauri/capabilities/main.json", true),
+        ("src/authors.ts", false),
+        ("src/author/page.ts", false),
+        ("src/blog-intro.ts", false),
+        ("src/tokenizer.ts", false),
+        ("renderer/style.css", false),
+        ("**", false),
+    ] {
+        assert_eq!(
+            !ids(&roles::for_scope(&json!([path]))).is_empty(),
+            fits,
+            "{path}"
+        );
+    }
+    let p = project();
+    let c = config(p.path());
+    file(p.path(), "src/auth.rs", "fn a() {}");
+    file(p.path(), "src/inline.rs", "#[cfg(test)]\nmod tests {}");
+    let after = inventory::scan(p.path());
+    let choose =
+        |risk: &str, path: &str, c: &Value, contract: &Value, partial: bool, edges: Value| {
+            let mut a = json!({"risk":risk,"requiresReview":false});
+            let graph = json!({"partial":partial,"edges":edges});
+            roles::choose(
+                p.path(),
+                c,
+                contract,
+                &after,
+                &json!({"changes":[path]}),
+                &graph,
+                &mut a,
+            );
+            (
+                ids(&a["roles"]),
+                ids(&a["suggested"]),
+                a["requiresReview"] == true,
+            )
+        };
+    let (none, no) = (json!({}), json!([]));
+    // Only high risk starts roles by itself.
+    let (on, offered, review) = choose("medium", "src/auth.rs", &c, &none, false, no.clone());
+    assert!(on.is_empty() && !review);
+    assert_eq!(offered, ["security", "tests"]);
+    let (on, offered, review) = choose("high", "src/auth.rs", &c, &none, false, no.clone());
+    assert_eq!((on.len(), offered.len(), review), (2, 0, true));
+    let mut never = c.clone();
+    never["review"] = json!("never");
+    assert!(
+        choose("high", "src/auth.rs", &never, &none, false, no.clone())
+            .0
+            .is_empty()
+    );
+    // What the contract asks for always runs, and is not suggested again.
+    let asked = json!({"roles":["tests"]});
+    let (on, offered, review) = choose("low", "src/auth.rs", &never, &asked, false, no.clone());
+    assert_eq!(
+        (on, offered, review),
+        (vec!["tests".into()], vec!["security".into()], true)
+    );
+    // A test that imports the file, tests inside it, or an unfinished graph: nothing to suggest.
+    let tested = json!([{"from":"tests/auth.rs","to":"src/auth.rs"}]);
+    assert_eq!(
+        choose("low", "src/auth.rs", &c, &none, false, tested).1,
+        ["security"]
+    );
+    assert_eq!(
+        choose("low", "src/auth.rs", &c, &none, true, no.clone()).1,
+        ["security"]
+    );
+    assert!(
+        choose("low", "src/inline.rs", &c, &none, false, no)
+            .1
+            .is_empty()
+    );
+}
+#[test]
+fn roles_share_one_answer_and_one_repair() {
+    let p = project();
+    let (c, mut r, e) = prepared(p.path(), "Factory", "high", json!([{"check":"unit"}]));
+    r["assessment"]["roles"] = json!([{"id":"reviewer"},{"id":"security"}]);
+    pass(&mut r, &e);
+    assert_eq!(run::unreviewed(&r), ["reviewer", "security"]);
+    said(
+        &mut r,
+        &e,
+        &[
+            ("reviewer", "Fine\n[[approved]]"),
+            ("security", "Token in the log\n[[changes-needed]]"),
+        ],
+    );
+    assert_eq!(run::gate(&r, &e)["next"], "build");
+    assert!(s(&r["feedback"]).contains("Security: Token in the log"));
+    assert!(!s(&r["feedback"]).contains("Fine"));
+    run::begin_build(&mut r, &c, false, true).unwrap();
+    assert_eq!(r["attempts"], 1);
+    let (changes, a) = (r["changes"].clone(), r["assessment"].clone());
+    run::finish_build(&mut r, true, &changes, &e["version"], &e["fingerprint"], a);
+    pass(&mut r, &e);
+    // The new build is looked at again by both.
+    assert_eq!(run::unreviewed(&r), ["reviewer", "security"]);
+    said(
+        &mut r,
+        &e,
+        &[("reviewer", "[[approved]]"), ("security", "[[approved]]")],
+    );
+    assert_eq!(run::gate(&r, &e)["next"], "human");
+    // A suggested role can be asked before the decision. Only that role runs.
+    assert!(run::add_role(&mut r, &e, "tests").is_err());
+    r["assessment"]["suggested"] = json!([{"id":"tests","why":"No test imports main.js."}]);
+    run::add_role(&mut r, &e, "tests").unwrap();
+    assert_eq!(run::unreviewed(&r), ["tests"]);
+    assert!(arr(&r["assessment"]["suggested"]).is_empty());
+    let mut spent = r.clone();
+    spent["reviewTokens"] = spent["limits"]["reviewTokens"].clone();
+    assert_eq!(
+        run::gate(&spent, &e)["reason"],
+        "Review token budget exhausted."
+    );
+    said(&mut r, &e, &[("tests", "[[approved]]")]);
+    assert_eq!(arr(&r["review"]["roles"]).len(), 3);
     assert_eq!(run::gate(&r, &e)["next"], "human");
 }
 #[test]
@@ -719,6 +883,11 @@ fn assisted_contract_resumes_versioned_evidence_after_restart() {
     execute(&core, project, &chat, "risk", &Value::Null).unwrap();
     assert_eq!(inspect(&core, project, id).unwrap()["next"], "verify");
     execute(&core, project, &chat, "verify", &Value::Null).unwrap();
+    assert_eq!(inspect(&core, project, id).unwrap()["next"], "review");
+    let mut t = task(&core, project, &chat).unwrap();
+    review_passes(&mut t["run"], &e);
+    t["next"] = json!("human");
+    save(&core, project, &t).unwrap();
     assert_eq!(inspect(&core, project, id).unwrap()["next"], "human");
     assert!(execute(&core, project, &chat, "human", &json!({"version":"stale"})).is_err());
     // A late decision does not use up the time budget; the checks that ran do.
@@ -982,13 +1151,22 @@ fn runs_follow_a_managed_task_through_its_stages() {
     t["run"]["results"][0]["durationMs"] = json!(12);
     t["next"] = json!("review");
     b.put(&key, &t);
-    let run = b.expect("review", "needs_you", "Independent review required.");
+    let run = b.expect(
+        "review",
+        "needs_you",
+        "Independent review required: Reviewer.",
+    );
     assert_eq!(run["risk"], "high");
     assert_eq!(
         run["checks"][0],
         json!({"id":"unit","status":"passed","durationMs":12})
     );
-    run::review(&mut t["run"], &e, "[[approved]]").unwrap();
+    run::review(
+        &mut t["run"],
+        &e,
+        &[json!({"id":"reviewer","reply":"[[approved]]"})],
+    )
+    .unwrap();
     t["next"] = json!("human");
     b.put(&key, &t);
     let run = b.expect("human", "needs_you", "Human approval");
@@ -1020,9 +1198,14 @@ fn runs_explain_human_gates_pauses_queues_and_interruptions() {
     b.put(&key, &t);
     b.expect("verify", "open", "unit: verification required");
     pass(&mut t["run"], &e);
+    review_passes(&mut t["run"], &e);
     t["next"] = json!("human");
     b.put(&key, &t);
-    b.expect("human", "needs_you", "Look at it");
+    let run = b.expect("human", "needs_you", "Look at it");
+    assert_eq!(
+        run["reviews"],
+        json!([{"id":"reviewer","ok":true,"tokens":5,"costUsd":null}])
+    );
 
     let mut paused = t.clone();
     paused["next"] = json!("paused");
@@ -1033,7 +1216,7 @@ fn runs_explain_human_gates_pauses_queues_and_interruptions() {
     );
     paused["run"]["tokens"] = paused["run"]["limits"]["tokens"].clone();
     b.put(&key, &paused);
-    b.expect("risk", "paused", "Task token budget exhausted.");
+    b.expect("human", "paused", "Task token budget exhausted.");
 
     let mut queued = t.clone();
     queued["queued"] = json!(true);

@@ -176,7 +176,11 @@ pub fn assess(c: &Value, changes: &[Value], options: &Value, contract: Option<&V
     if electron {
         a.require(c, &[json!("unit")], "Electron");
     }
+    // A person who has to approve should never be the first to look for mistakes.
+    a.review |= c["review"] != "never" && c["mode"] == "Assisted";
     if let Some(contract) = contract {
+        let manual = |criterion: &Value| s(&criterion["check"]).is_empty();
+        a.review |= c["review"] != "never" && arr(&contract["done_when"]).iter().any(manual);
         for criterion in arr(&contract["done_when"]) {
             if !s(&criterion["check"]).is_empty() {
                 a.require(c, &[criterion["check"].clone()], "Task contract");

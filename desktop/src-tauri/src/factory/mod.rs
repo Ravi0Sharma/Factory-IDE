@@ -3,6 +3,7 @@ mod edits;
 mod graph;
 mod inventory;
 mod policy;
+mod roles;
 mod run;
 mod runs;
 #[cfg(unix)]
@@ -450,9 +451,10 @@ pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
     let r = &t["run"];
     let policy = match s(&t["pending"]) {
         "build" => edits::INSTRUCTIONS,
-        "review" => {
-            "Assess the contract against the edits and checks. Try to prove the change wrong before a person sees it: look for unmet criteria, broken callers, missing cases and checks that pass without testing the change. Report only problems you can point to. End with [[approved]] or [[changes-needed]] on a separate line."
-        }
+        "review" => &format!(
+            "{} Report only problems you can point to. End with [[approved]] or [[changes-needed]] on a separate line.",
+            roles::instructions(s(&r["reviewing"]))
+        ),
         _ => "Propose a short implementation plan with testable milestones.",
     };
     let mut parts = vec![
@@ -517,7 +519,10 @@ fn contract(
                 } else {
                     c["checks"].get(s(&criterion["check"])).is_some()
                 }
-            }),
+            })
+            && arr(&input["roles"])
+                .iter()
+                .all(|role| roles::IDS.contains(&s(role))),
         "Specify goal, allowed project paths and evidence for each acceptance criterion."
     );
     let mut t = task(core, project, chat)?;
@@ -573,7 +578,8 @@ fn agent_turn(
         c["mode"] != "Autonomous" || agent == "codex",
         "Queue paused. This CLI has no enforced read-only adapter."
     );
-    if chat["agent"] != agent || chat["stepId"] != stage {
+    // Every role starts fresh, so it does not lean on what Build or another role concluded.
+    if chat["agent"] != agent || chat["stepId"] != stage || stage == "review" {
         chat["sessionId"] = Value::Null;
     }
     chat["agent"] = json!(agent);
@@ -590,7 +596,10 @@ fn agent_turn(
     core.store.save_chat(project, &mut chat)?;
     let start = arr(&chat["messages"]).len();
     let text = match stage {
-        "review" => "Review the verified change independently.",
+        "review" => &format!(
+            "Review the verified change independently. Role: {}.",
+            roles::name(s(&r["reviewing"]))
+        ),
         "plan" => "Plan the approved task.",
         _ if truth(&r["feedback"]) => "Repair the reported failure.",
         _ => "Implement the approved plan.",
@@ -608,7 +617,12 @@ fn agent_turn(
                 .sum::<usize>())
         .div_ceil(3) as u64
     };
-    t["run"]["tokens"] = json!(n(&t["run"]["tokens"]) + tokens);
+    let spent = if stage == "review" {
+        "reviewTokens"
+    } else {
+        "tokens"
+    };
+    t["run"][spent] = json!(n(&t["run"][spent]) + tokens);
     if let Some(q) = core.factory.queues.lock().get_mut(project)
         && q["active"] == true
     {
@@ -671,13 +685,19 @@ fn build(
     })();
     let after = inventory::scan(Path::new(project));
     let delta = inventory::compare(&t["baseline"], &after);
-    let assessment = policy::assess(
+    let contract = &t["run"]["contract"];
+    let mut assessment = policy::assess(c, arr(&delta["changes"]), &delta, Some(contract));
+    let graph = graph::neighbors(Path::new(project), &after, &delta["changes"]);
+    roles::choose(
+        Path::new(project),
         c,
-        arr(&delta["changes"]),
+        contract,
+        &after,
         &delta,
-        Some(&t["run"]["contract"]),
+        &graph,
+        &mut assessment,
     );
-    t["run"]["graph"] = graph::neighbors(Path::new(project), &after, &delta["changes"]);
+    t["run"]["graph"] = graph;
     run::finish_build(
         &mut t["run"],
         result.is_ok(),
@@ -687,6 +707,43 @@ fn build(
         assessment,
     );
     result
+}
+fn cost(core: &Core, project: &str, id: &str) -> Result<Option<f64>> {
+    Ok(lookup(core, project, id)?["costUsd"].as_f64())
+}
+fn review(
+    core: &Arc<Core>,
+    project: &str,
+    t: &mut Value,
+    approved: &Value,
+    before: &Value,
+    cancel: &Cancellation,
+) -> Result<()> {
+    let id = s(&t["id"]).to_owned();
+    let missing = run::unreviewed(&t["run"])
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut said = vec![];
+    for role in missing {
+        t["run"]["reviewing"] = json!(role);
+        save(core, project, t)?;
+        changed(core, &id);
+        let (tokens, usd) = (n(&t["run"]["reviewTokens"]), cost(core, project, &id)?);
+        let reply = agent_turn(core, project, t, &approved["config"], "review", cancel)?;
+        let after = live(core, project, approved)?;
+        ensure!(
+            before["version"] == after["version"],
+            "Read-only station changed the workspace. Review changes."
+        );
+        let mut verdict = json!({"id":role,"reply":reply,"tokens":n(&t["run"]["reviewTokens"]).saturating_sub(tokens)});
+        if let Some(now) = cost(core, project, &id)? {
+            verdict["costUsd"] = json!((now - usd.unwrap_or(0.0)).max(0.0));
+        }
+        said.push(verdict);
+    }
+    t["run"]["reviewing"] = Value::Null;
+    run::review(&mut t["run"], &live(core, project, approved)?, &said)
 }
 fn stage(
     core: &Arc<Core>,
@@ -729,18 +786,15 @@ fn stage(
     let outcome = (|| -> Result<()> {
         match station {
             "build" => build(core, project, t, approved, state, cancel)?,
-            "plan" | "review" => {
+            "review" => review(core, project, t, approved, state, cancel)?,
+            "plan" => {
                 let reply = agent_turn(core, project, t, c, station, cancel)?;
                 let after = live(core, project, approved)?;
                 ensure!(
                     state["version"] == after["version"],
                     "Read-only station changed the workspace. Review changes."
                 );
-                if station == "plan" {
-                    t["plan"] = json!(reply.chars().take(3000).collect::<String>());
-                } else {
-                    run::review(&mut t["run"], &after, &reply)?;
-                }
+                t["plan"] = json!(reply.chars().take(3000).collect::<String>());
             }
             "risk" => run::accept_risk(&mut t["run"]),
             "verify" => {
@@ -869,10 +923,11 @@ fn execute(
             !t.is_null() && t["id"] == chat["id"] && !truth(&t["pending"]),
             "Open the task chat and review its contract."
         );
+        let ask = action == "role" && t["next"] == "human";
         let reject = action == "reject" && ["risk", "human"].contains(&s(&t["next"]));
         if action != "contract" {
             ensure!(
-                (reject || t["next"] == action) && !truth(&t["block"]),
+                (reject || ask || t["next"] == action) && !truth(&t["block"]),
                 "{}",
                 t["block"]
                     .as_str()
@@ -880,14 +935,19 @@ fn execute(
                     .unwrap_or("Refresh the Factory report.")
             );
         }
-        if reject {
+        if reject || ask {
             let state = live(core, project, &approved)?;
             ensure!(
                 state["version"] == data["version"],
                 "The reviewed change has expired."
             );
-            run::reject(&mut t["run"], &state, s(&data["feedback"]))?;
-            t["next"] = json!("build");
+            if ask {
+                run::add_role(&mut t["run"], &state, s(&data["role"]))?;
+                t["next"] = json!("review");
+            } else {
+                run::reject(&mut t["run"], &state, s(&data["feedback"]))?;
+                t["next"] = json!("build");
+            }
         }
         t["queued"] = json!(false);
         save(core, project, &t)?;
@@ -897,7 +957,11 @@ fn execute(
             &mut t,
             &approved,
             &operation.cancel,
-            if reject { "build" } else { action },
+            match action {
+                "reject" => "build",
+                "role" => "review",
+                _ => action,
+            },
             &data["version"],
         )?;
         Ok(json!({"ok":true}))
@@ -1021,6 +1085,7 @@ pub fn dispatch(core: &Arc<Core>, project: &str, method: &str, args: &[Value]) -
         }
         "listBeads" => list(core, project),
         "listRuns" => runs::list(core, project),
+        "suggestRoles" => Ok(roles::for_scope(arg(0))),
         _ => bail!("Unknown Factory method: {method}"),
     }
 }
