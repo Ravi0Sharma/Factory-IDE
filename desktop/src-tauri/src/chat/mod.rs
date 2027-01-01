@@ -268,12 +268,21 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     command.args(argv).current_dir(project);
     let project = project.to_owned();
     let (done, receiver) = mpsc::channel();
+    {
+        // Files may have changed outside AgentIde since the last turn. The agent does not wait for this.
+        let (core, project) = (reservation.core.clone(), project.clone());
+        std::thread::spawn(move || core.refresh_graph(&project));
+    }
     std::thread::spawn(move || {
         let outcome = process::run(&reservation, &project, chat, turn, prepared, command, stdin);
         let core = reservation.core.clone();
         drop(reservation);
         core.emit(outcome.clone());
         let _ = done.send(outcome);
+        // A station never edits files itself, and its edits are applied later.
+        if !station && mode != "plan" {
+            core.refresh_graph(&project);
+        }
     });
     Ok((json!({"ok":true}), Some(receiver)))
 }

@@ -666,6 +666,7 @@ fn build(
         for edit in edits {
             push(&mut t["edits"], edit);
         }
+        core.refresh_graph(project);
         Ok(())
     })();
     let after = inventory::scan(Path::new(project));
