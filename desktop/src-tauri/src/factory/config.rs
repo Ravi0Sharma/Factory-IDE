@@ -269,6 +269,8 @@ pub fn validate(c: &Value) -> Result<()> {
         bounded(&c["maxRepairAttempts"], 0, 3)
             && bounded(&c["taskBudget"]["maxMinutes"], 1, 1440)
             && bounded(&c["taskBudget"]["maxTokens"], 1, 10000000)
+            && (c["taskBudget"]["maxReviewTokens"].is_null()
+                || bounded(&c["taskBudget"]["maxReviewTokens"], 1, 10000000))
             && bounded(&c["timeoutSeconds"], 1, 86400),
         "Check the timeout, repair limit and task budget."
     );
