@@ -11,7 +11,7 @@ Each project has these pages in the sidebar:
 
 | Page | Shows |
 |---|---|
-| **Home** | One decision at a time, answered with yes, no or later (`Y`, `N`, `L`). Then runs that have paused, are moving or became ready this week. |
+| **Home** | One thing at a time that needs you: a decision, a question or a new reply. Then runs that have paused, are moving or became ready this week. |
 | **Board** | Runs and tasks by stage: Intake, Triage, Plan, Build, Verify, Review, Ready. |
 | **Runs** | Every run with its stage, state, checks, changes and cost. |
 | **Metrics** | Runs, time to ready, checks and cost, counted from the project's own runs. |
@@ -61,13 +61,24 @@ The generated demo data those pages used to show is saved in [docs/synthetic-dat
 
 **SkillSpector** checks imported skills before use. **Evals** compare a task with and without a skill.
 
-## Decisions
+## What needs you
 
-A run that needs you asks one question and shows its risk, checks and the reviewer's verdict. Logs and diffs are on the run page.
+Home collects everything that waits for you in the project, from runs and from all chats. Answer by button or by key.
+
+| Card | Keys |
+|---|---|
+| **Decision** on a run, with its risk, checks and the reviewer's verdict | `Y` yes, `N` no, `L` later |
+| **Question** from an agent | `1`–`9` pick an option, `R` other answer, `O` open chat, `L` later |
+| **Needs your hands**, something only you can do | `Y` done, `R` other answer, `O` open chat, `L` later |
+| **New reply** or an error | `Y` got it, `R` reply, `O` open chat, `L` later |
+
+Replies count as read when you open the chat. Questions stay until you answer or dismiss them. Agents ask by ending a reply with an `[[ask]]` or `[[todo]]` block, which AgentIde tells them about. Stations in a run report through the run instead.
+
+For decisions:
 
 - **Yes** to a change applies only to the version you were shown. If the files change first, it has to be verified again.
 - **No** asks what should change and sends the run back to Build. It does not use up automatic repairs.
-- **Later** moves the decision last until you leave Home.
+- **Later** moves a card last until you leave Home.
 
 ## Run modes
 
