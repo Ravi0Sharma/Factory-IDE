@@ -8,6 +8,7 @@ desktop/dist/
 !README.sv.md
 !docs/synthetic-data.md
 !docs/synthetic-data-full.md
+!desktop/src-tauri/starters/*.md
 
 # work in progress
 work/
