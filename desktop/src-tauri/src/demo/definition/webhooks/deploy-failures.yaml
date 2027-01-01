@@ -1,0 +1,3 @@
+authMode: hmac-sha256
+secretName: DEPLOY_WEBHOOK_SECRET
+enabled: true

@@ -1,0 +1,8 @@
+description: Larger runner for the payments test suite and Android builds.
+setupCommands:
+  - corepack enable
+  - pnpm install --frozen-lockfile
+  - go mod download
+  - sdkmanager "platforms;android-35"
+instanceShape: 8 vCPU · 32 GB
+platform: linux/amd64
