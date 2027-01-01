@@ -450,7 +450,7 @@ pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
     let policy = match s(&t["pending"]) {
         "build" => edits::INSTRUCTIONS,
         "review" => {
-            "Assess the contract against the edits and checks. End with [[approved]] or [[changes-needed]] on a separate line."
+            "Assess the contract against the edits and checks. Try to prove the change wrong before a person sees it: look for unmet criteria, broken callers, missing cases and checks that pass without testing the change. Report only problems you can point to. End with [[approved]] or [[changes-needed]] on a separate line."
         }
         _ => "Propose a short implementation plan with testable milestones.",
     };
