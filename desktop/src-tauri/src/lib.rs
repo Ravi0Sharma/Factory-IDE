@@ -5,7 +5,6 @@ mod evals;
 pub mod factory;
 mod integrations;
 mod memory;
-pub mod overview;
 pub mod profile;
 mod skills;
 pub mod store;
@@ -229,7 +228,8 @@ impl Core {
             "saveStep" => return self.store.save_step(p, first),
             "deleteStep" => self.store.delete_step(p, id()?)?,
             "getFactory" | "simulateFactory" | "saveFactory" | "activateFactory"
-            | "factoryReport" | "factoryAction" | "factoryQueue" | "factoryStop" | "listBeads" => {
+            | "factoryReport" | "factoryAction" | "factoryQueue" | "factoryStop" | "listBeads"
+            | "listRuns" => {
                 return factory::dispatch(self, p, method, args);
             }
             "beadsStatus" => return beads::status(p),

@@ -59,25 +59,14 @@ fn app_origin(url: &tauri::Url) -> bool {
 fn local(url: &tauri::Url) -> bool {
     app_origin(url) && matches!(url.path(), "" | "/" | "/index.html")
 }
-// The view-only factory overview, built into renderer/factory-overview. AgentIde shows it as a workspace view in a
-// same-origin frame, which reads factory data through the main page's bridge.
+// Home, Runs, Metrics and Factory, built into renderer/factory-overview. AgentIde shows them in the workspace, in a
+// same-origin frame, which reads project data through the main page's agentIde bridge.
 const OVERVIEW_PAGE: &str = "/factory-overview/index.html";
 fn overview_page(url: &tauri::Url) -> bool {
     app_origin(url) && url.path() == OVERVIEW_PAGE
 }
 fn navigable(url: &tauri::Url) -> bool {
     local(url) || overview_page(url)
-}
-#[tauri::command]
-fn overview(
-    window: tauri::WebviewWindow,
-    method: String,
-    args: Option<Value>,
-) -> Result<Value, String> {
-    if window.label() != "main" || !window.url().is_ok_and(|url| navigable(&url)) {
-        return Err("Request denied.".into());
-    }
-    agentide::overview::dispatch(&method, &args.unwrap_or_default()).map_err(|e| e.to_string())
 }
 #[tauri::command]
 async fn ide(
@@ -211,7 +200,7 @@ fn main() -> Result<()> {
         .manage(Smoke(smoke))
         .menu(menu)
         .on_menu_event(menu_action)
-        .invoke_handler(tauri::generate_handler![ide, overview, smoke_result])
+        .invoke_handler(tauri::generate_handler![ide, smoke_result])
         .setup(move |app| {
             let core = Core::with_desktop(dir.clone(), Arc::new(Native(app.handle().clone())));
             if smoke {

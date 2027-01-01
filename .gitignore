@@ -19,6 +19,3 @@ desktop/src-tauri/gen/
 desktop/renderer/factory-overview/
 factory-overview/node_modules/
 factory-overview/dist/
-factory-overview/src/data/dataset.json
-!desktop/src-tauri/src/overview/definition/**
-factory-overview/src/data/dataset.json.tmp

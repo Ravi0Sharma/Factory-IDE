@@ -1,8 +1,0 @@
-title: Show order history without a network connection
-prompt: >-
-  The order history screen is blank when the app is offline. Show the last
-  cached orders with a note that they may be out of date.
-successCriteria:
-  - Cached orders are shown offline.
-  - A banner says the list may be out of date.
-tags: [offline, mobile]

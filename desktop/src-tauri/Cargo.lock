@@ -21,7 +21,6 @@ dependencies = [
  "parking_lot",
  "regex",
  "rfd",
- "serde",
  "serde_json",
  "serde_yaml_ng",
  "sha1",
