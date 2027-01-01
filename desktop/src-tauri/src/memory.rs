@@ -1,6 +1,6 @@
 use crate::{
     array, evals,
-    store::{Store, cut, digest, now, read_json, write_json},
+    store::{Store, atomic_write, cut, digest, now, read_json, write_json},
 };
 use anyhow::{Context, Result, bail, ensure};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -18,6 +18,7 @@ use uuid::Uuid;
 const LIMIT: u64 = 128 * 1024;
 // Unreviewed notes to read and show. Reviewed notes never count towards this.
 const RECENT: usize = 100;
+const SOLVED: &str = "What solved it: ";
 static WORDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_-]{4,}").unwrap());
 
 pub struct Location {
@@ -137,13 +138,15 @@ pub fn save(store: &Store, p: &str, kind: &str, text: &str, chat: &Value) -> Res
             && text.chars().count() <= 20000,
         "Choose a note type and enter 1–20,000 characters."
     );
-    let loc = location(store, p, true)?;
-    let date = now();
-    let name = format!(
-        "{} {kind} {}.md",
-        date.replace([':', '.'], "-"),
-        &Uuid::new_v4().to_string()[..8]
-    );
+    create(
+        &location(store, p, true)?.folder,
+        kind,
+        &now(),
+        &compose(kind, text, chat, &[]),
+    )
+}
+// Everything but the date, so the same note can be recognized later.
+fn compose(kind: &str, text: &str, chat: &Value, extra: &[(&str, Value)]) -> String {
     let bead = chat["beadId"].as_str().unwrap_or("");
     let link = if bead.is_empty() {
         String::new()
@@ -158,15 +161,28 @@ pub fn save(store: &Store, p: &str, kind: &str, text: &str, chat: &Value) -> Res
                 .collect::<Vec<_>>()
         )
     };
-    let body = format!(
-        "---\ntype: {}\ndate: {date}\nbead: {}\nchat: {}\nstation: {}\nchanges: {}\nchecks: {}\n---\n\n# {kind}{link}\n\n{}\n",
-        kind.to_lowercase(),
+    let extra = extra
+        .iter()
+        .map(|(k, v)| format!("{k}: {v}\n"))
+        .collect::<String>();
+    format!(
+        "bead: {}\nchat: {}\nstation: {}\nchanges: {}\nchecks: {}\n{extra}---\n\n# {kind}{link}\n\n{}\n",
         json!(bead),
         json!(chat["id"].as_str().unwrap_or("")),
         json!(chat["stepId"].as_str().unwrap_or("")),
         items("changes"),
         items("results"),
         text.trim()
+    )
+}
+fn dated(kind: &str, date: &str, body: &str) -> String {
+    format!("---\ntype: {}\ndate: {date}\n{body}", kind.to_lowercase())
+}
+fn create(folder: &Path, kind: &str, date: &str, body: &str) -> Result<String> {
+    let name = format!(
+        "{} {kind} {}.md",
+        date.replace([':', '.'], "-"),
+        &Uuid::new_v4().to_string()[..8]
     );
     let mut opts = fs::OpenOptions::new();
     opts.write(true).create_new(true);
@@ -175,8 +191,8 @@ pub fn save(store: &Store, p: &str, kind: &str, text: &str, chat: &Value) -> Res
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
-    opts.open(loc.folder.join(&name))?
-        .write_all(body.as_bytes())?;
+    opts.open(folder.join(&name))?
+        .write_all(dated(kind, date, body).as_bytes())?;
     Ok(name)
 }
 // Same patterns as chat/context.rs, plus quoted keys and key blocks that were cut off.
@@ -221,6 +237,15 @@ fn short(text: &str, n: usize) -> String {
         format!("{}…", cut(text, n - 1).trim_end())
     }
 }
+// One plain line, so text from agents and logs cannot add headings or front matter.
+fn tidy(v: &Value, n: usize) -> String {
+    let text = mask(&without_code(v.as_str().unwrap_or("")))
+        .replace(char::is_control, " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    short(text.trim_start_matches(['#', '>', ' ']), n)
+}
 pub fn capture(store: &Store, p: &str, chat: &Value) -> Result<()> {
     // chat["factory"] stays on a chat after its run. Only the last user message
     // says whether this very turn was a station turn, which learn() covers.
@@ -242,6 +267,201 @@ pub fn capture(store: &Store, p: &str, chat: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+// Error keys are "<check> <normalized error>". Free review text never repeats, so it has no key here.
+fn check_key(key: &str) -> Option<(&str, &str)> {
+    key.split_once(' ')
+        .map(|(check, error)| (check, error.trim()))
+        .filter(|(check, error)| !check.is_empty() && *check != "review" && !error.is_empty())
+}
+fn lesson(run: &Value, errors: &[&Value], rejections: &[String], files: &[String]) -> String {
+    let mut wrong = Vec::new();
+    for e in errors {
+        let feedback = tidy(&e["feedback"], 300);
+        wrong.push(match check_key(e["key"].as_str().unwrap_or("")) {
+            Some((check, error)) => {
+                let error = tidy(&json!(error), 300);
+                let output = if feedback.is_empty() || error.contains(&feedback) {
+                    String::new()
+                } else {
+                    format!(" · Output: {feedback}")
+                };
+                format!(
+                    "- Check {} failed: {error}{output}",
+                    tidy(&json!(check), 60)
+                )
+            }
+            None if feedback.is_empty() => format!("- {}", tidy(&e["key"], 300)),
+            None => format!("- Review asked for a change: {feedback}"),
+        });
+    }
+    wrong.extend(
+        rejections
+            .iter()
+            .map(|s| format!("- A person sent it back: {s}")),
+    );
+    let goal = tidy(&run["goal"], 300);
+    let fix = tidy(&run["fix"], 700);
+    let solved = if run["outcome"] == "ready" {
+        format!(
+            "{SOLVED}{}",
+            if fix.is_empty() {
+                "The agent gave no explanation. See the changed files."
+            } else {
+                &fix
+            }
+        )
+    } else {
+        let reason = tidy(&run["reason"], 300);
+        let attempts = run["attempts"].as_u64().unwrap_or_default();
+        let mut s = format!(
+            "Not solved after {attempts} attempt{}.",
+            if attempts == 1 { "" } else { "s" }
+        );
+        if !reason.is_empty() {
+            s.push_str(&format!(" It stopped because: {reason}"));
+        }
+        if !fix.is_empty() {
+            s.push_str(&format!("\n\nLast thing tried: {fix}"));
+        }
+        s
+    };
+    let mut text = format!(
+        "While working on: {}\n\nWhat went wrong:\n{}\n\n{solved}",
+        if goal.is_empty() {
+            "No goal recorded"
+        } else {
+            &goal
+        },
+        wrong.join("\n")
+    );
+    if !files.is_empty() {
+        let more = files.len().saturating_sub(10);
+        text.push_str(&format!(
+            "\n\nApplies when changing: {}{}",
+            files[..files.len() - more].join(", "),
+            if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            }
+        ));
+    }
+    text
+}
+// Proposes one lesson from a whole factory run. Returns the name of the saved note, if any.
+// The caller holds the lake lock.
+pub fn learn(store: &Store, p: &str, run: &Value) -> Result<Option<String>> {
+    let mut seen = HashSet::new();
+    let errors = array(&run["errors"])
+        .iter()
+        .filter(|e| {
+            e["key"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty() && seen.insert(s))
+        })
+        .take(8)
+        .collect::<Vec<_>>();
+    let rejections = array(&run["rejections"])
+        .iter()
+        .map(|s| tidy(s, 300))
+        .filter(|s| !s.is_empty())
+        .take(8)
+        .collect::<Vec<_>>();
+    if (errors.is_empty() && rejections.is_empty()) || !location(store, p, false)?.auto {
+        return Ok(None);
+    }
+    let key = run["key"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .context("Missing run key.")?;
+    let files = array(&run["files"])
+        .iter()
+        .map(|f| tidy(f, 500))
+        .filter(|f| !f.is_empty())
+        .take(30)
+        .collect::<Vec<_>>();
+    let body = compose(
+        "Lesson",
+        &lesson(run, &errors, &rejections, &files),
+        &json!({"beadId":run["beadId"],"id":run["chatId"],"factory":{"changes":files}}),
+        &[
+            (
+                "outcome",
+                json!(if run["outcome"] == "ready" {
+                    "ready"
+                } else {
+                    "stopped"
+                }),
+            ),
+            ("files", json!(files)),
+            (
+                "errors",
+                json!(
+                    errors
+                        .iter()
+                        .map(|e| tidy(&e["key"], 200))
+                        .collect::<Vec<_>>()
+                ),
+            ),
+        ],
+    );
+    let content = digest(&body);
+    let (folder, file, mut data) = registry(store, p)?;
+    let prior = array(&data["lessons"])
+        .iter()
+        .rev()
+        .find(|l| l["run"] == key && l["name"] == run["previous"])
+        .cloned();
+    let mut replace = None;
+    if let Some(l) = &prior
+        && let Some(name) = l["name"].as_str()
+    {
+        let current = read_local(&folder.join(name), LIMIT).ok();
+        if l["content"] == content {
+            return Ok(current.map(|_| name.into()));
+        }
+        if current.is_some_and(|t| l["version"] == digest(&t))
+            && !array(&data["reviews"]).iter().any(|r| r["name"] == name)
+        {
+            replace = Some(name.to_owned());
+        }
+    }
+    let date = now();
+    let name = if let Some(name) = replace {
+        atomic_write(
+            &folder.join(&name),
+            dated("Lesson", &date, &body).as_bytes(),
+        )?;
+        name
+    } else {
+        create(&location(store, p, true)?.folder, "Lesson", &date, &body)?
+    };
+    let mut lessons = array(&data["lessons"]).to_vec();
+    lessons.retain(|l| l["name"] != name);
+    lessons.push(json!({
+        "name":name,"run":key,"version":digest(&dated("Lesson", &date, &body)),"content":content,
+        "errors":errors.iter().filter_map(|e| e["key"].as_str()).filter(|s| check_key(s).is_some()).map(digest).collect::<Vec<_>>()
+    }));
+    lessons.drain(..lessons.len().saturating_sub(1000));
+    data["lessons"] = json!(lessons);
+    write_json(&file, &data)?;
+    Ok(Some(name))
+}
+fn front_files(text: &str) -> Vec<String> {
+    let text = text.replace("\r\n", "\n");
+    let meta: Value = text
+        .strip_prefix("---\n")
+        .and_then(|s| s.split_once("\n---"))
+        .and_then(|(front, _)| serde_yaml_ng::from_str(front).ok())
+        .unwrap_or_default();
+    array(&meta["files"])
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|s| !s.trim().is_empty() && s.chars().count() <= 500)
+        .take(100)
+        .map(String::from)
+        .collect()
 }
 fn latest(data: &Value) -> HashMap<&str, &Value> {
     array(&data["reviews"])
@@ -299,6 +519,11 @@ fn index(folder: &Path, data: &Value, approved: bool) -> Result<(Vec<Value>, usi
         let mut row = json!({"name":name,"version":version,"status":status,"content":content.trim(),"text":text});
         if let Some(r) = review {
             row["review"] = r.clone();
+        } else {
+            let files = front_files(&text);
+            if !files.is_empty() {
+                row["files"] = json!(files);
+            }
         }
         result.push(row);
     }
@@ -644,10 +869,19 @@ mod tests {
             self.review(&name, "approved", files, "");
             name
         }
+        fn learn(&self, run: &Value) -> Option<String> {
+            self.core.learn(&self.p, run).unwrap()
+        }
         fn read(&self, name: &str) -> String {
             fs::read_to_string(self.folder().join(name)).unwrap()
         }
     }
+    fn run(key: &str) -> Value {
+        json!({"key":key,"beadId":key,"chatId":"c1","agent":"codex","outcome":"ready","goal":"Keep the session after login",
+            "files":["src/login.js"],"errors":[{"key":"unit Expected 200, got 500","feedback":"unit (npm test)\nExpected 200, got 500"},{"key":"review Too broad","feedback":"Too broad"}],
+            "rejections":["Keep the old cookie name"],"fix":"Refresh the cookie before the redirect.","attempts":2,"reason":"","previous":null})
+    }
+
     #[test]
     fn newer_notes_never_hide_an_approved_one() {
         let s = Setup::new();
@@ -775,6 +1009,107 @@ mod tests {
         );
         let at = |text: &str| all.find(text).unwrap();
         assert!(at("Charlie") < at("Alpha") && at("Alpha") < at("Delta"));
+    }
+
+    #[test]
+    fn a_run_becomes_one_readable_lesson() {
+        let s = Setup::new();
+        let mut r = run("bead-1");
+        r["fix"] = json!(
+            "# handoff\nRefresh the cookie.\n```json\n{\"edits\":[]}\n```\ntoken=abc123 was wrong"
+        );
+        let name = s.learn(&r).unwrap();
+        let text = s.read(&name);
+        for part in [
+            "type: lesson",
+            "bead: \"bead-1\"",
+            "outcome: \"ready\"",
+            "files: [\"src/login.js\"]",
+            "errors: [\"unit Expected 200, got 500\",\"review Too broad\"]",
+            "While working on: Keep the session after login",
+            "- Check unit failed: Expected 200, got 500",
+            "- Review asked for a change: Too broad",
+            "- A person sent it back: Keep the old cookie name",
+            "What solved it: handoff Refresh the cookie. token=[redacted] was wrong",
+            "Applies when changing: src/login.js",
+        ] {
+            assert!(text.contains(part), "{part}\n{text}");
+        }
+        assert!(!text.contains("edits") && !text.contains("abc123"));
+        let item = s.item(&name);
+        assert_eq!(item["status"], "proposed");
+        assert_eq!(item["files"], json!(["src/login.js"]));
+        assert_eq!(
+            s.core
+                .recall(&s.p, &json!({"beadId":"bead-1"}), "session login"),
+            ""
+        );
+
+        r["outcome"] = json!("stopped");
+        r["reason"] = json!("Task budget exhausted.");
+        let other = s.learn(&r).unwrap();
+        let text = s.read(&other);
+        assert!(
+            text.contains(
+                "Not solved after 2 attempts. It stopped because: Task budget exhausted."
+            )
+        );
+        assert!(!text.contains(SOLVED));
+    }
+
+    #[test]
+    fn a_lesson_is_skipped_when_off_or_empty() {
+        let s = Setup::new();
+        let mut r = run("bead-1");
+        r["errors"] = json!([]);
+        r["rejections"] = json!([]);
+        assert_eq!(s.learn(&r), None);
+        s.core
+            .store
+            .update_project(&s.p, json!({"autoMemory":false}))
+            .unwrap();
+        assert_eq!(s.learn(&run("bead-1")), None);
+        assert!(!s.core.store.dir.join("AgentIde Memory").exists());
+    }
+
+    #[test]
+    fn a_later_lesson_replaces_only_an_untouched_proposal() {
+        let s = Setup::new();
+        let count = || listing(&s.folder()).unwrap().len();
+        let mut r = run("bead-1");
+        let first = s.learn(&r).unwrap();
+        r["previous"] = json!(first);
+        assert_eq!(s.learn(&r).unwrap(), first);
+        r["fix"] = json!("Second fix.");
+        assert_eq!(s.learn(&r).unwrap(), first);
+        assert!(s.read(&first).contains("Second fix."));
+        assert_eq!(count(), 1);
+
+        // Reviewed: kept as it is, and nothing new is added for the same content.
+        s.review(&first, "approved", &[], "");
+        let kept = s.read(&first);
+        assert_eq!(s.learn(&r).unwrap(), first);
+        assert_eq!(count(), 1);
+        r["fix"] = json!("Third fix.");
+        let second = s.learn(&r).unwrap();
+        assert_ne!(second, first);
+        assert_eq!(s.read(&first), kept);
+
+        // Edited by a person: kept too.
+        fs::write(s.folder().join(&second), "My own words").unwrap();
+        r["previous"] = json!(second);
+        r["fix"] = json!("Fourth fix.");
+        assert_ne!(s.learn(&r).unwrap(), second);
+        assert_eq!(s.read(&second), "My own words");
+        assert_eq!(count(), 3);
+
+        // Another run, or a path, cannot point at this note.
+        let mut r = run("bead-2");
+        r["previous"] = json!(first);
+        assert_ne!(s.learn(&r).unwrap(), first);
+        r["previous"] = json!("../../ide.json");
+        s.learn(&r).unwrap();
+        assert_eq!(count(), 5);
     }
 
     #[test]

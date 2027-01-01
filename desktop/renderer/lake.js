@@ -53,7 +53,7 @@
         const owner = input();
         owner.dataset.owner = '';
         const topic = input(previous?.subject || subject);
-        const files = input(previous?.files.join(', ') || '');
+        const files = input((previous?.files || item.files || []).join(', '));
         const expires = input(status === 'expired' ? '' : previous?.expires?.slice(0, 10), 'date');
         const replacement = el('select', 'text-input small');
         replacement.add(new Option('Keep existing decisions', ''));

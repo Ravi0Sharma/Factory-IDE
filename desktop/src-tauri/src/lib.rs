@@ -138,6 +138,10 @@ impl Core {
     pub fn capture(&self, p: &str, chat: &Value) -> Result<()> {
         memory::capture(&self.store, p, chat)
     }
+    pub fn learn(&self, p: &str, run: &Value) -> Result<Option<String>> {
+        let _guard = self.lake.lock();
+        memory::learn(&self.store, p, run)
+    }
     pub fn system_prompt(self: &Arc<Self>, p: &str, chat: &Value, lean: bool) -> Result<String> {
         let ready = beads::status(p)?["initialized"] == true;
         let instructions = factory::prompt(self, p, chat)?;
