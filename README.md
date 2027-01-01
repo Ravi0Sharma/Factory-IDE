@@ -18,6 +18,14 @@ Each project has these pages in the sidebar:
 | **Metrics** | Ready first try, held up, cost per ready run and time per station, compared with the period before. |
 | **Factory** | The pipeline as a diagram. Edit stations, rules and checks, try them on files, then approve them. |
 
+**Ask AgentIde**, at the top of the sidebar, is a chat that sees every project: runs, tasks, chats, code and what waits for you. It reads and answers, and links to the run or chat it talks about. When it suggests a task you get a card with three choices:
+
+- **Create and start agent** creates the task and starts Build on it, with your permission mode. In a project with an approved factory the agent starts in Triage, because Build needs a contract there.
+- **Create task** only puts it on the Board. Tasks need Beads in that project.
+- **No** declines it.
+
+What it reads goes to the model of the agent you use, as in other chats. With Claude Code it only has tools for reading, in your project folders and AgentIde's saved chats. Codex runs in its read-only sandbox.
+
 The panel next to a chat shows its run, task, other chats, skills and context. **Settings** holds the app's agents and permissions, and the project's skills, memory, tasks and shell output.
 
 Cards that belong to a factory run move with the run. Other cards can be dragged. Blocked, deferred and scrapped tasks are under **Off the board**.
