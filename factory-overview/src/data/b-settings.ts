@@ -1,5 +1,6 @@
 // Data for Factory settings, the integration pages and personal/team Settings (spec: Factory settings, Settings).
 // The tables come from the Rust-generated dataset (`b-settings`); this module keeps the search and compute maths.
+import { query } from '@/api/overview'
 import { agents, runners } from './factory'
 import { ds } from './source'
 import type { AgentId, PersonId } from './types'
@@ -46,12 +47,8 @@ export const teamPages: (Section & { path: string })[] = d.teamPages
 
 export const findSection = <T extends Section>(list: T[], id: string | undefined): T | undefined => list.find((s) => s.id === id)
 
-// Sections whose label or keywords contain every word of the query.
-export function searchSections(list: Section[], query: string): Section[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return list
-  return list.filter((s) => { const hay = `${s.label} ${s.keywords ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)) })
-}
+// Sections whose label or keywords contain every word of the query (`settings.sections`).
+export const searchSections = (list: 'factory' | 'settings', q: string) => query<Section[]>('settings.sections', { list, query: q })
 
 // ---------- Integrations ----------
 
@@ -75,24 +72,17 @@ export const computeQuota = d.computeQuota
 export const prewarmPools: PrewarmPool[] = d.prewarmPools
 export const computeRanges = d.computeRanges
 
-export function computeUsage(filter: { runner?: string; worker?: string } = {}) {
-  const list = activeSandboxes.filter((s) => (!filter.runner || s.runner === filter.runner) && (!filter.worker || s.worker === filter.worker))
-  return { list, vcpu: list.reduce((a, s) => a + s.vcpu, 0), memoryGb: list.reduce((a, s) => a + s.memoryGb, 0) }
-}
+// Active sandboxes on a runner and worker (all when unset) and the vCPU and memory they use.
+export type ComputeUsage = { list: Sandbox[]; vcpu: number; memoryGb: number }
+export type ComputeFilter = { runner?: string; worker?: string }
+export const computeUsage = (filter: ComputeFilter = {}) => query<ComputeUsage>('settings.compute', filter)
 export const runnerName = (id: string) => runners.find((r) => r.id === id)?.name ?? id
 export const workerName = (id: AgentId) => agents.find((a) => a.id === id)?.name ?? id
 
 // Team compute (Settings → Compute): share of the team quota in use, plus the prewarmed reserve.
-export function teamCompute() {
-  const used = computeUsage()
-  const warmVcpu = prewarmPools.reduce((a, p) => a + p.warm * (p.runner === 'cloud-linux-large' ? 8 : 4), 0)
-  const warmMem = prewarmPools.reduce((a, p) => a + p.warm * (p.runner === 'cloud-linux-large' ? 32 : 16), 0)
-  return {
-    cpu: { used: used.vcpu, warm: warmVcpu, total: computeQuota.vcpu, share: used.vcpu / computeQuota.vcpu },
-    memory: { used: used.memoryGb, warm: warmMem, total: computeQuota.memoryGb, share: used.memoryGb / computeQuota.memoryGb },
-    agents: used.list.length,
-  }
-}
+type Share = { used: number; warm: number; total: number; share: number }
+export type TeamCompute = { cpu: Share; memory: Share; agents: number }
+export const teamCompute = () => query<TeamCompute>('settings.teamCompute')
 
 // ---------- Team ----------
 
