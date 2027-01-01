@@ -106,6 +106,7 @@
     view: 'chat', // 'chat', 'board', 'page' (the frame with Home, Runs, Metrics and Factory) or 'settings'
     page: '/home', // the frame's route
     runs: { active: false, runs: [] },
+    replies: [], // what agents said that the user has not read or answered
     draftKey: null,
     chats: [],
     chatId: null,
@@ -154,7 +155,7 @@
       if (active) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    const waiting = state.runs.runs.filter((run) => run.state === 'needs_you').length;
+    const waiting = state.runs.runs.filter((run) => run.state === 'needs_you').length + state.replies.length;
     $('home-count').hidden = !waiting;
     $('home-count').textContent = String(waiting);
   }
@@ -249,13 +250,25 @@
     const project = state.project;
     const token = state.projectToken;
     if (!project) return;
-    const runs = await call('listRuns', project);
+    const [runs, inbox] = await Promise.all([call('listRuns', project), call('listReplies', project)]);
     if (token !== state.projectToken) return;
     if (runs) state.runs = runs;
+    if (inbox) state.replies = inbox.replies;
+    await readOpenChat();
+    if (token !== state.projectToken) return;
     renderNav();
     renderRunPanel();
     board.render();
     announce();
+  }
+
+  // A reply is read once its chat is on screen. A question stays until it is answered.
+  async function readOpenChat() {
+    const reply = state.replies.find((item) => item.chatId === state.chatId && (item.kind === 'reply' || item.kind === 'error'));
+    if (!reply || !state.chat || state.view !== 'chat' || !document.hasFocus()) return;
+    state.replies = state.replies.filter((item) => item !== reply);
+    renderNav();
+    await call('readReply', state.project, reply.chatId, reply.messageId, false);
   }
 
   const runOf = (chatId) => state.runs.runs.find((run) => run.chatId === chatId || run.chats.some((chat) => chat.id === chatId));
@@ -513,6 +526,7 @@
     state.beads = [];
     state.beadsStatus = null;
     state.runs = { active: false, runs: [] };
+    state.replies = [];
     settings.reset();
     state.renamingChat = null;
     if (keepPrompt) setView('chat');
@@ -536,6 +550,7 @@
       state.drafts.delete(path);
       state.project = null;
       state.runs = { active: false, runs: [] };
+      state.replies = [];
       board.reset();
       settings.reset();
       setView('chat');
@@ -600,6 +615,7 @@
     renderChatView();
     ensureSkillsForAgent();
     focusComposer();
+    readOpenChat().then(announce);
   }
 
   function applyLoadedChat(chat) {
@@ -1534,6 +1550,7 @@
     $('open-folder').addEventListener('click', openFolder);
     $('choose-folder-big').addEventListener('click', openFolder);
     $('new-chat').addEventListener('click', () => newChat());
+    window.addEventListener('focus', () => readOpenChat().then(announce));
     document.querySelectorAll('[data-nav]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.nav)));
     $('toggle-left').addEventListener('click', toggleLeft);
     $('toggle-right').addEventListener('click', toggleRight);
