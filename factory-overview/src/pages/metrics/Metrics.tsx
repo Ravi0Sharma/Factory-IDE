@@ -1,95 +1,59 @@
-// Metrics (/factory/:alias/dashboard?from=&to=&view=): five tabs, User/Automation filters and a date range.
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
-import { useMemo } from 'react'
-import { Button as AriaButton } from 'react-aria-components'
 import { useSearchParams } from 'react-router'
-import { SearchableMultiSelect } from '@/components/menu'
-import { Avatar, LoadingState, Segmented } from '@/components/ui'
-import { automationOptions, clockToday, metricsView, parseRange, userOptions, type MetricFilters, type Range } from '@/data/metrics'
-import { people } from '@/data/people'
-import { useListParam, useQueryParam } from '@/lib/url'
+import { useRuns } from '@/api/hooks'
+import type { Run } from '@/api/types'
+import { Empty, LoadingState, Segmented } from '@/components/ui'
+import { useNow } from '@/lib/clock'
+import { duration, num, pct, usd } from '@/lib/format'
+import { agentName, stateColor, stationName, stations } from '@/lib/stations'
 import { Page } from '@/shell/Page'
-import { AppHelp } from './AppHelp'
-import { DateRangeControl } from './DateRange'
-import { MetricsSkeleton } from './parts'
-import { AutonomyTab, EfficiencyTab, ProductivityTab, ScorersTab, SpendTab, type TabData } from './Tabs'
+import { BarList, MetricChart } from './Chart'
+import { summarize } from './summarize'
+import { ChartCard, MetricsSkeleton, StatCard } from './parts'
 
-const tabs = [
-  { value: 'spend', label: 'Spend' },
-  { value: 'efficiency', label: 'Efficiency' },
-  { value: 'productivity', label: 'Productivity' },
-  { value: 'scorers', label: 'Scorers' },
-  { value: 'autonomy', label: 'Autonomy' },
-] as const
-type Tab = (typeof tabs)[number]['value']
-
-const suggestions = [
-  { icon: 'summary' as const, text: 'Summarize how the factory did this quarter' },
-  { icon: 'cost' as const, text: 'How can I bring the cost per merged PR down?' },
-  { icon: 'next' as const, text: 'Suggest the next improvement to make' },
-]
-
-function FilterButton({ label, count }: { label: string; count: number }) {
-  return (
-    <AriaButton className="inline-flex h-8 items-center gap-1.5 rounded border border-line-field bg-page px-3 text-sm shadow-button outline-none hover:bg-surface-2 data-[focus-visible]:ring-2 data-[focus-visible]:ring-accent-500">
-      <span className="text-fg-2">{label}</span><span className="text-fg-muted">·</span>
-      <span className="font-medium">{count ? `${count} selected` : 'All'}</span>
-      <ChevronDown className="size-3.5 text-fg-muted" />
-    </AriaButton>
-  )
-}
+const ranges = [{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }]
 
 export default function Metrics() {
+  const { data, isLoading, error } = useRuns()
   const [params, setParams] = useSearchParams()
-  const [view, setView] = useQueryParam('view', 'spend')
-  const [users, setUsers] = useListParam('users')
-  const [autos, setAutos] = useListParam('automations')
-  const tab: Tab = tabs.some((t) => t.value === view) ? (view as Tab) : 'spend'
-  const today = useMemo(clockToday, [])
-  const range = parseRange(params.get('from'), params.get('to'), today)
-  const filters: MetricFilters = tab === 'autonomy' ? { users: [], automations: [] } : { users, automations: autos }
-  const setRange = (r: Range) => setParams((prev) => { const p = new URLSearchParams(prev); p.set('from', r.from); p.set('to', r.to); return p }, { replace: true })
-
-  const query = useQuery({
-    queryKey: ['metrics', range, filters],
-    placeholderData: keepPreviousData,
-    queryFn: () => metricsView(range, filters),
-  })
-  const data: TabData | undefined = query.data && { ...query.data, range, filters }
-
+  const days = ranges.find((r) => r.value === params.get('days'))?.value ?? '30'
   return (
-    <Page title="Metrics" suggestions={suggestions} actions={
-      <>
-        <Segmented label="Metrics views" value={tab} onChange={(v) => setView(v)} options={tabs.map((t) => ({ value: t.value, label: t.label }))} />
-        <AppHelp />
-      </>
-    }>
-      <div className="mx-auto max-w-6xl space-y-4 px-6 pt-2 pb-10">
-        <div className="flex flex-wrap items-center gap-2">
-          {tab !== 'autonomy' && (
-            <>
-              <SearchableMultiSelect label="Users" selected={users} onChange={setUsers} clearLabel="Clear users" trigger={<FilterButton label="User" count={users.length} />}
-                options={userOptions.map((u) => { const p = people.find((x) => x.id === u.id)!; return { ...u, icon: <Avatar name={p.name} color={p.color} size={16} /> } })} />
-              <SearchableMultiSelect label="Automations" selected={autos} onChange={setAutos} clearLabel="Clear automations" trigger={<FilterButton label="Automation" count={autos.length} />}
-                options={automationOptions} />
-            </>
-          )}
-          <span className="flex-1" />
-          <DateRangeControl range={range} today={today} onChange={setRange} />
-        </div>
-        <LoadingState loading={!data} error={query.error} skeleton={<MetricsSkeleton cols={tab === 'efficiency' ? 3 : 2} />}>
-          {data && (
-            <div className={query.isPlaceholderData ? 'opacity-60 transition-opacity' : undefined}>
-              {tab === 'spend' && <SpendTab d={data} />}
-              {tab === 'efficiency' && <EfficiencyTab d={data} />}
-              {tab === 'productivity' && <ProductivityTab d={data} />}
-              {tab === 'scorers' && <ScorersTab d={data} />}
-              {tab === 'autonomy' && <AutonomyTab d={data} />}
-            </div>
-          )}
+    <Page title="Metrics" actions={<Segmented label="Range" value={days} options={ranges} onChange={(v) => setParams({ days: v }, { replace: true })} />}>
+      <div className="mx-auto max-w-6xl p-4 sm:p-6">
+        <LoadingState loading={isLoading} error={error} skeleton={<MetricsSkeleton cols={4} />}>
+          <Body runs={data?.runs ?? []} days={Number(days)} />
         </LoadingState>
       </div>
     </Page>
+  )
+}
+
+function Body({ runs, days }: { runs: Run[]; days: number }) {
+  const now = useNow(300_000)
+  const m = summarize(runs, days, now)
+  if (!m.runs.length) return <Empty title="No runs in this range" text="Numbers show up here once runs have been worked on." />
+  const managed = m.runs.filter((r) => r.managed).length
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard title="Runs" help="Runs that last changed in this range." value={num(m.runs.length)} sub={`${m.ready} ready, ${m.needsYou} waiting or paused`} />
+        <StatCard title="Time to ready" help="Median time from an approved contract to Ready, for runs through the factory." value={m.timeToReady === null ? 'No data' : duration(m.timeToReady / 1000)} sub="Median" />
+        <StatCard title="Checks passed" help="Share of the latest check results that passed." value={m.checksPassed === null ? 'No data' : pct(m.checksPassed)} sub={m.checks ? `${num(m.checks)} checks, ${m.repairs} repairs` : 'No checks have run'} />
+        <StatCard title="Cost" help="Cost the agent CLI reported. Chats from before cost was saved, and CLIs that do not report it, are not included." value={m.cost === null ? 'No data' : usd(m.cost)} sub={`${m.costRuns} of ${m.runs.length} runs report cost`} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Runs by day" sub="By the day they last changed">
+          <MetricChart data={m.daily} kind="area" format={(v) => num(v)} series={[{ key: 'ready', label: 'Ready', color: stateColor.ready }, { key: 'other', label: 'Not ready', color: stateColor.running }]} />
+        </ChartCard>
+        <ChartCard title="Cost by day" sub="All cost of a run counts on the day it last changed">
+          <MetricChart data={m.daily} kind="area" format={(v) => usd(v)} series={[{ key: 'cost', label: 'Cost', color: '#9352ff' }]} empty="No reported cost in this range" />
+        </ChartCard>
+        <ChartCard title="Where runs are now">
+          <BarList format={num} rows={stations.map((s) => ({ key: s, name: stationName[s], value: m.runs.filter((r) => r.stage === s).length })).filter((r) => r.value)} />
+        </ChartCard>
+        <ChartCard title="Runs by agent" sub={managed ? `${num(m.tokens)} tokens used by ${managed} factory ${managed === 1 ? 'run' : 'runs'}` : undefined}>
+          <BarList format={num} rows={m.byAgent.map(([id, value]) => ({ key: id, name: agentName[id] ?? id, value }))} />
+        </ChartCard>
+      </div>
+    </div>
   )
 }
