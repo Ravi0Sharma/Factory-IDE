@@ -40,6 +40,10 @@
   },
   "bundle": {
     "active": true,
+    "resources": [
+      "starters/NOTICE.txt",
+      "starters/APACHE-2.0.txt"
+    ],
     "icon": [
       "icons/icon.icns",
       "icons/icon.ico",
