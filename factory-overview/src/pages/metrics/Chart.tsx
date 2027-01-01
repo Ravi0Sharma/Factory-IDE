@@ -80,7 +80,7 @@ export function Legend({ series, hidden, onToggle }: { series: Series[]; hidden:
   )
 }
 
-export function MetricChart({ data, series, kind, format, axisFormat, height = 220, weekly, legend = series.length > 1, gapsDotted, yDomain, className, empty }: {
+export function MetricChart({ data, series, kind, format, axisFormat, height = 220, weekly, legend = series.length > 1, gapsDotted, whole, yDomain, className, empty }: {
   data: Row[]
   series: Series[]
   kind: ChartKind
@@ -90,6 +90,7 @@ export function MetricChart({ data, series, kind, format, axisFormat, height = 2
   weekly?: boolean
   legend?: boolean
   gapsDotted?: boolean // join days without data with a dotted line
+  whole?: boolean // counts, so no fractions on the axis
   yDomain?: [number, number]
   className?: string
   empty?: ReactNode
@@ -118,7 +119,7 @@ export function MetricChart({ data, series, kind, format, axisFormat, height = 2
             <XAxis dataKey="date" tickFormatter={formatDay} tickLine={false} axisLine={false} minTickGap={28} interval="preserveStartEnd"
               tick={{ fontSize: 11, fill: 'var(--fg-muted)' }} tickMargin={8} />
             <YAxis tickFormatter={axisFormat ?? format} tickLine={false} axisLine={false} width={52} domain={yDomain ?? [0, 'auto']}
-              tick={{ fontSize: 11, fill: 'var(--fg-muted)' }} allowDecimals />
+              tick={{ fontSize: 11, fill: 'var(--fg-muted)' }} allowDecimals={!whole} />
             <Tooltip
               cursor={{ stroke: 'var(--fg-muted)', strokeWidth: 1 }}
               content={(p) => <ChartTooltip active={p.active} payload={p.payload as never} label={p.label} series={series} format={format} weekly={weekly} />}
@@ -150,9 +151,8 @@ export function MetricChart({ data, series, kind, format, axisFormat, height = 2
   )
 }
 
-// Horizontal meter bars on a grey track, one colour per row (Spend by model, Cost per merged PR by user, …).
-export function BarList({ rows, format, empty = 'No data in this range' }: { rows: { name: ReactNode; value: number; key?: string }[]; format: (v: number) => string; empty?: string }) {
-  const max = Math.max(...rows.map((r) => r.value), 0)
+// Horizontal meter bars on a grey track, one colour per row (time per station). `max` lets two lists share one scale.
+export function BarList({ rows, format, max = Math.max(...rows.map((r) => r.value), 0), color, empty = 'No data in this range' }: { rows: { name: ReactNode; value: number; key?: string; note?: string }[]; format: (v: number) => string; max?: number; color?: string; empty?: string }) {
   if (!rows.length || max === 0) return <p className="py-6 text-center text-sm text-fg-muted">{empty}</p>
   return (
     <ul className="space-y-3">
@@ -160,10 +160,10 @@ export function BarList({ rows, format, empty = 'No data in this range' }: { row
         <li key={r.key ?? i}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 truncate text-fg-2">{r.name}</span>
-            <span className="shrink-0 font-medium tabular-nums">{format(r.value)}</span>
+            <span className="shrink-0 tabular-nums">{r.note && <span className="mr-2 text-xs text-fg-muted">{r.note}</span>}<span className="font-medium">{format(r.value)}</span></span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={r.value} aria-label={typeof r.name === 'string' ? r.name : undefined}>
-            <div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: palette[i % palette.length] }} />
+            <div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: color ?? palette[i % palette.length] }} />
           </div>
         </li>
       ))}
