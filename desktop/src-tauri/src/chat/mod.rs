@@ -199,7 +199,8 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     let memory = if lean {
         String::new()
     } else {
-        core.recall(project, &chat, body)
+        // A station message is standard text. The goal and scope say what the turn is about.
+        core.recall(project, &chat, if station { "" } else { body })
     };
     let options = core.store.get_settings()?["agentOptions"][&agent].clone();
     let mode = permission(core, project)?;

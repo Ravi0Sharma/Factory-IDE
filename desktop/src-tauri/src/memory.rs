@@ -7,7 +7,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -18,6 +18,7 @@ use uuid::Uuid;
 const LIMIT: u64 = 128 * 1024;
 // Unreviewed notes to read and show. Reviewed notes never count towards this.
 const RECENT: usize = 100;
+static WORDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_-]{4,}").unwrap());
 
 pub struct Location {
     pub folder: PathBuf,
@@ -405,26 +406,69 @@ pub fn lake(store: &Store, p: &str, action: &str, v: &Value) -> Result<Value> {
     }
     Ok(result)
 }
+// Everyday work words. They help ranking but never make a note relevant on their own.
+const COMMON: &str = "approve approved plan planned task tasks implement implemented change changes changed changing \
+    check checks code file files fixed error errors fail fails failed failure build builds test tests testing \
+    review reviewed update updated user users project work working step steps issue problem make need needs \
+    using used after before every only also note notes lesson lessons went wrong solved applies person sent \
+    back attempts stopped because added remove removed support report reported output asked they them then \
+    than when where which while into more some other same does been were \
+    ändra ändring ändringar filer filen koden bygg bygga testa tester testet projekt projektet uppgift uppgiften \
+    uppdatera använda använder lägg till skapa finns detta eller också efter innan under alla";
+// A path pattern as in a task contract. Patterns made of wildcards alone say nothing about a note.
+fn glob(pattern: &str) -> Option<Regex> {
+    if !pattern.contains(['*', '?']) || pattern.chars().all(|c| "*?/".contains(c)) {
+        return None;
+    }
+    let body = pattern
+        .split('/')
+        .map(|part| {
+            if part == "**" {
+                "(?:[^/]+/)*".into()
+            } else {
+                let part = regex::escape(part)
+                    .replace(r"\*", "[^/]*")
+                    .replace(r"\?", "[^/]");
+                format!("{part}/")
+            }
+        })
+        .collect::<String>();
+    Regex::new(&format!("^{body}$")).ok()
+}
+fn plain(path: &str) -> String {
+    let path = path.trim().replace('\\', "/");
+    path.trim_start_matches("./").trim_end_matches('/').into()
+}
+fn mentions(text: &str, file: &str) -> bool {
+    let inside = |c: char| c.is_alphanumeric() || "_-".contains(c);
+    text.match_indices(file).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(inside)
+            && !text[i + file.len()..].chars().next().is_some_and(inside)
+    })
+}
 pub fn recall(store: &Store, p: &str, chat: &Value, text: &str) -> Result<String> {
     let (folder, _, data) = registry(store, p)?;
     if array(&data["reviews"]).is_empty() {
         return Ok(String::new());
     }
     let ignored = "with this from that have what should could when about will please your inte eller från ska göra behöver";
-    let query = format!(
-        "{} {} {}",
-        text,
-        chat["factory"]["goal"].as_str().unwrap_or(""),
-        array(&chat["factory"]["changes"])
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    let words = Regex::new(r"[\p{L}\p{N}_-]{4,}")?;
-    let lower = query.to_lowercase();
+    let query = format!("{text} {}", chat["factory"]["goal"].as_str().unwrap_or(""));
+    let changes = array(&chat["factory"]["changes"])
+        .iter()
+        .filter_map(Value::as_str);
+    let lower = format!("{query} {}", changes.clone().collect::<Vec<_>>().join(" ")).to_lowercase();
+    // Before the first Build there are no changes, only the scope of the contract.
+    let targets = changes
+        .chain(
+            array(&chat["factory"]["scope"])
+                .iter()
+                .filter_map(Value::as_str),
+        )
+        .map(plain)
+        .map(|s| (glob(&s), s))
+        .collect::<Vec<_>>();
     let mut terms = Vec::new();
-    for word in words.find_iter(&lower).map(|m| m.as_str()) {
+    for word in WORDS.find_iter(&lower).map(|m| m.as_str()) {
         if !ignored.split_whitespace().any(|s| s == word) && !terms.contains(&word) {
             terms.push(word);
         }
@@ -432,6 +476,13 @@ pub fn recall(store: &Store, p: &str, chat: &Value, text: &str) -> Result<String
             break;
         }
     }
+    let common = COMMON.split_whitespace().collect::<HashSet<_>>();
+    // In a short question one telling word is enough. In a long one it is mostly chance.
+    let needed = if terms.iter().filter(|w| !common.contains(*w)).count() > 4 {
+        2
+    } else {
+        1
+    };
     let handoff = chat["context"]["handoff"].to_string();
     let mut candidates = Vec::new();
     for row in index(&folder, &data, true)?.0 {
@@ -444,10 +495,10 @@ pub fn recall(store: &Store, p: &str, chat: &Value, text: &str) -> Result<String
             continue;
         }
         let lower = content.to_lowercase();
-        let tokens = words
+        let tokens = WORDS
             .find_iter(&lower)
             .map(|m| m.as_str())
-            .collect::<std::collections::HashSet<_>>();
+            .collect::<HashSet<_>>();
         let matches = terms
             .iter()
             .copied()
@@ -463,12 +514,35 @@ pub fn recall(store: &Store, p: &str, chat: &Value, text: &str) -> Result<String
         let file = array(&row["review"]["files"])
             .iter()
             .filter_map(Value::as_str)
-            .find(|s| !s.is_empty() && query.contains(s));
-        let score =
-            100 * usize::from(bead.is_some()) + 50 * usize::from(file.is_some()) + matches.len();
-        if score == 0 {
+            .find(|s| {
+                let file = plain(s);
+                let pattern = glob(&file);
+                !file.is_empty()
+                    && (mentions(&query, &file)
+                        || targets.iter().any(|(glob, target)| {
+                            *target == file
+                                || target
+                                    .strip_prefix(&file)
+                                    .is_some_and(|rest| rest.starts_with('/'))
+                                || glob
+                                    .as_ref()
+                                    .is_some_and(|g| g.is_match(&format!("{file}/")))
+                                || pattern
+                                    .as_ref()
+                                    .is_some_and(|g| g.is_match(&format!("{target}/")))
+                        }))
+            });
+        let subject = row["review"]["subject"].as_str().unwrap_or("");
+        let telling = matches.iter().filter(|w| !common.contains(*w));
+        let relevant = !matches.is_empty()
+            && (telling.clone().count() >= needed
+                || matches.len() == terms.len()
+                || telling.clone().any(|w| mentions(subject, w)));
+        if bead.is_none() && file.is_none() && !relevant {
             continue;
         }
+        let score =
+            100 * usize::from(bead.is_some()) + 50 * usize::from(file.is_some()) + matches.len();
         let why = if let Some(id) = bead {
             format!("Linked task {id}")
         } else if let Some(file) = file {
@@ -622,5 +696,77 @@ mod tests {
         assert!(long.chars().count() < 2300 && long.contains('…'));
         let secret = capture(false, "Use password=hunter2 for the test").unwrap();
         assert!(!secret.contains("hunter2"));
+    }
+
+    #[test]
+    fn standard_words_and_lone_matches_do_not_recall_unrelated_notes() {
+        let s = Setup::new();
+        s.approved("The approved plan for invoices is monthly billing", &[]);
+        let recall =
+            |goal: &str, text: &str| s.core.recall(&s.p, &json!({"factory":{"goal":goal}}), text);
+        assert_eq!(recall("Keep the session after login", ""), "");
+        assert_eq!(recall("Implement approved plan for the login page", ""), "");
+        // One shared word in a long request is chance, two are not.
+        let long = "Redesign mobile settings screen sidebar with darker colours";
+        assert_eq!(recall(long, "invoices"), "");
+        assert!(recall(long, "invoices billing").contains("monthly billing"));
+        assert!(recall("", "invoices").contains("Matches invoices"));
+        assert!(recall("", "approved plan").contains("monthly billing"));
+        let named = s.note("Uses a signed cookie");
+        s.review(&named, "approved", &[], "Cookie");
+        assert!(recall(long, "cookie").contains("signed cookie"));
+    }
+
+    #[test]
+    fn contract_scope_matches_affected_files_before_the_first_build() {
+        let s = Setup::new();
+        s.approved("Alpha", &["src/auth/login.js"]);
+        let recall = |scope: Value, changes: Value| {
+            s.core.recall(
+                &s.p,
+                &json!({"stepId":"build","factory":{"goal":"Something else","scope":scope,"changes":changes}}),
+                "",
+            )
+        };
+        for scope in [
+            json!(["src/**"]),
+            json!(["**/*.js"]),
+            json!(["src/auth/login.js"]),
+            json!(["src/*/log?n.js"]),
+        ] {
+            assert!(
+                recall(scope.clone(), json!([])).contains("Affected file src/auth/login.js"),
+                "{scope}"
+            );
+        }
+        for scope in [
+            json!(["docs/**"]),
+            json!(["src/*.js"]),
+            json!(["**"]),
+            json!(["src/auth/login.jsx"]),
+        ] {
+            assert_eq!(recall(scope.clone(), json!([])), "", "{scope}");
+        }
+        assert!(recall(json!([]), json!(["src/auth/login.js"])).contains("Alpha"));
+        s.approved("Bravo", &["docs/**"]);
+        assert!(recall(json!(["docs/guide.md"]), json!([])).contains("Bravo"));
+        // Linked task, then affected file, then words.
+        let linked = save(
+            &s.core.store,
+            &s.p,
+            "Decision",
+            "Charlie",
+            &json!({"beadId":"bead-9"}),
+        )
+        .unwrap();
+        s.review(&linked, "approved", &[], "");
+        s.approved("Delta about invoices", &[]);
+        let all = s.core.recall(
+            &s.p,
+            &json!({"beadId":"bead-9","factory":{"goal":"Export invoices","scope":["src/**"]}}),
+            "",
+        );
+        let at = |text: &str| all.find(text).unwrap();
+        assert!(at("Charlie") < at("Alpha") && at("Alpha") < at("Delta"));
     }
 }
