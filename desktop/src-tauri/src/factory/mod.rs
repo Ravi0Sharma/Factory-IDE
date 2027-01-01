@@ -685,6 +685,7 @@ fn build(
     save(core, project, t)?;
     let result = (|| -> Result<()> {
         let reply = agent_turn(core, project, t, c, "build", cancel)?;
+        t["fix"] = json!(learning::prose(&reply));
         let state = live(core, project, approved)?;
         ensure!(
             state["version"] == before["version"] && !stopped(cancel) && !plan(core)?,
@@ -977,7 +978,7 @@ fn execute(
         }
         t["queued"] = json!(false);
         save(core, project, &t)?;
-        advance(
+        let result = advance(
             core,
             project,
             &mut t,
@@ -989,7 +990,11 @@ fn execute(
                 _ => action,
             },
             &data["version"],
-        )?;
+        );
+        learning::learn(core, project, &mut t, &approved["config"], |run| {
+            core.learn(project, run)
+        });
+        result?;
         Ok(json!({"ok":true}))
     })();
     changed(core, s(&chat["id"]));

@@ -1295,7 +1295,7 @@ fn runs_merge_linked_chats_sum_costs_and_never_leak_payloads() {
     t["beadId"] = json!("demo-1");
     t["edits"] = json!([{"path":"a","before":"SECRET","after":"SECRET"}]);
     t["baseline"] = json!({"files":{"a":"SECRET"}});
-    for k in ["plan", "earlier"] {
+    for k in ["plan", "fix", "earlier", "lesson"] {
         t[k] = json!("SECRET");
     }
     t["used"] = json!([{"kind":"note","name":"a.md","version":"1"}]);
@@ -1417,6 +1417,113 @@ fn earlier_runs_on_the_same_files_reach_plan_and_build() {
             .unwrap()
             .contains("Earlier runs")
     );
+}
+
+#[test]
+fn a_finished_or_stopped_run_teaches_once_and_never_fails_for_it() {
+    let b = Board::new("Factory");
+    b.core
+        .store
+        .update_project(b.path(), json!({"autoMemory":true}))
+        .unwrap();
+    let chat = b.chat(json!({"agent":"codex"}));
+    let (mut t, e) = b.built(&chat, "low", json!(["Look at it", {"check":"unit"}]));
+    pass(&mut t["run"], &e);
+    review_passes(&mut t["run"], &e);
+    t["next"] = json!("human");
+    t["agent"] = json!("codex");
+    t["run"]["attempts"] = json!(1);
+    t["run"]["errors"] = json!([{"key":"unit not ok","feedback":"token=sentinel"}]);
+    t["fix"] = json!(learning::prose(
+        "Renamed the class.\n```json\n{\"edits\":[]}\n```"
+    ));
+    b.put(&key(&chat).unwrap(), &t);
+    let approve = || {
+        execute(
+            &b.core,
+            b.path(),
+            &chat,
+            "human",
+            &json!({"version":e["version"]}),
+        )
+    };
+    let saved = || task(&b.core, b.path(), &chat).unwrap();
+    approve().unwrap();
+    let mut done = saved();
+    assert_eq!(done["next"], "ready");
+    assert!(s(&done["lesson"]).contains("Lesson"), "{}", done["lesson"]);
+    let c = &b.config;
+    let twice = |_: &Value| -> Result<Option<String>> { panic!("One lesson per ending") };
+    learning::learn(&b.core, b.path(), &mut done, c, twice);
+
+    // Restarted: nothing to learn from a cancellation alone, but the next ending counts again.
+    let previous = done["lesson"].clone();
+    push(
+        &mut done["run"]["history"],
+        json!({"at":now(),"station":"build"}),
+    );
+    done["next"] = json!("build");
+    learning::learn(&b.core, b.path(), &mut done, c, twice);
+    done["block"] = json!("Agent stopped or failed.");
+    learning::learn(&b.core, b.path(), &mut done, c, twice);
+    push(
+        &mut done["run"]["errors"],
+        json!({"key":"unit again","feedback":"no"}),
+    );
+    let mut seen = vec![];
+    learning::learn(&b.core, b.path(), &mut done, c, |run| {
+        seen.push(run.clone());
+        bail!("No room")
+    });
+    assert_eq!(
+        seen,
+        [json!({
+            "key":key(&chat).unwrap(),"beadId":null,"chatId":chat["id"],"agent":"codex","outcome":"stopped",
+            "goal":"Update the theme","files":["renderer/style.css"],
+            "errors":[{"key":"unit not ok","feedback":"token=[redacted]"},{"key":"unit again","feedback":"no"}],
+            "rejections":[],"fix":"Renamed the class.","attempts":1,
+            "reason":"Agent stopped or failed.","previous":previous
+        })]
+    );
+    learning::learn(&b.core, b.path(), &mut done, c, twice);
+    assert_eq!(saved()["lesson"], previous);
+
+    // The notes folder is gone. The run is ready all the same.
+    b.core
+        .store
+        .update_project(b.path(), json!({"vault":"/no/such/folder"}))
+        .unwrap();
+    b.put(&key(&chat).unwrap(), &t);
+    approve().unwrap();
+    assert_eq!(saved()["next"], "ready");
+    assert!(saved()["lesson"].is_null() && truth(&saved()["learned"]));
+    b.expect("ready", "ready", "");
+}
+
+#[test]
+fn a_run_without_repairs_left_teaches_when_it_stops() {
+    let b = Board::new("Factory");
+    let script = r#"{"scripts":{"test":"node -e 'console.error(\"not ok\");process.exit(1)'"}}"#;
+    file(b.root.path(), "package.json", script);
+    let chat = b.chat(json!({"agent":"codex"}));
+    let (mut t, e) = b.built(&chat, "low", json!([{"check":"unit"}]));
+    b.put(
+        "approval",
+        &json!({"config":b.config,"fingerprint":e["fingerprint"]}),
+    );
+    t["run"]["limits"]["attempts"] = json!(0);
+    b.put(&key(&chat).unwrap(), &t);
+    execute(&b.core, b.path(), &chat, "verify", &Value::Null).unwrap();
+    let mut t = task(&b.core, b.path(), &chat).unwrap();
+    assert_eq!(t["next"], "paused", "{}", t["run"]["reason"]);
+    assert_eq!(t["learned"]["errors"], 1);
+    t["learned"] = Value::Null;
+    let mut reason = String::new();
+    learning::learn(&b.core, b.path(), &mut t, &b.config, |run| {
+        reason = format!("{} {}", s(&run["outcome"]), s(&run["reason"]));
+        Ok(None)
+    });
+    assert_eq!(reason, "stopped Repair budget exhausted.");
 }
 
 #[test]

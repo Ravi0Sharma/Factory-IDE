@@ -4,10 +4,13 @@ use anyhow::Result;
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::PermissionsExt, process::Command, sync::Arc};
 
-struct LocalApproval;
+struct LocalApproval(std::path::PathBuf);
 impl Desktop for LocalApproval {
     fn confirm(&self, message: &str, detail: &str) -> bool {
         message == "Approve Factory checks locally?" && detail.contains("test = node -v")
+    }
+    fn markdown(&self) -> Vec<std::path::PathBuf> {
+        vec![self.0.clone()]
     }
 }
 
@@ -21,6 +24,7 @@ fn factory_runs_plan_build_and_verify_then_invalidates_stale_evidence() -> Resul
             r#"#!/bin/sh
 set -eu
 request=$(/bin/cat)
+printf '%s\n=====\n' "$request" >> "$(dirname "$0")/requests"
 case "$*" in *"--sandbox read-only"*) ;; *) exit 5;; esac
 echo '{"type":"thread.started","thread_id":"fixture"}'
 case "$request" in
@@ -35,7 +39,7 @@ case "$request" in
     esac
     printf '{"type":"item.completed","item":{"type":"agent_message","text":"%s\\n[[approved]]"}}\n' "$said" ;;
   *"A person said no: Use red"*)
-    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"green\",\"after\":\"red\"},{\"path\":\"renderer/login.css\",\"before\":\"\",\"after\":\"a{}\"}]}\n\u0060\u0060\u0060"}}' ;;
+    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"Now it is red.\n\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"green\",\"after\":\"red\"},{\"path\":\"renderer/login.css\",\"before\":\"\",\"after\":\"a{}\"}]}\n\u0060\u0060\u0060"}}' ;;
   *) echo '{"type":"item.completed","item":{"type":"agent_message","text":"Plan: edit the theme."}}' ;;
 esac
 echo '{"type":"turn.completed"}'
@@ -71,7 +75,10 @@ echo '{"type":"turn.completed"}'
         r#"{"scripts":{"test":"node -v","smoke":"node -v"}}"#,
     )?;
     let p = dir.to_str().unwrap();
-    let core = Core::with_desktop(tmp.path().join("profile"), Arc::new(LocalApproval));
+    let core = Core::with_desktop(
+        tmp.path().join("profile"),
+        Arc::new(LocalApproval(tmp.path().join("skill.md"))),
+    );
     core.store.add_project(p)?;
     let mut config = core.dispatch("getFactory", &[json!(p)])?["config"].clone();
     config["lines"].as_array_mut().unwrap().push(
@@ -93,6 +100,41 @@ echo '{"type":"turn.completed"}'
     assert_eq!(fs::read_to_string(&css)?, "green");
     fs::write(&css, "red")?;
     assert_eq!(report()?["decision"]["ready"], false);
+    let row = |id: &Value| -> Result<Value> {
+        let list = core.dispatch("listRuns", &[json!(p)])?;
+        let run = list["runs"].as_array().unwrap().iter();
+        Ok(run.clone().find(|r| r["chatId"] == *id).unwrap().clone())
+    };
+    assert_eq!(row(id)?["used"], json!([]));
+    assert_eq!(row(id)?["outcome"]["reason"], "Ready today.");
+
+    // One approved note, one skill in the project and one that only Plan gets from the library.
+    core.dispatch("autoMemory", &[json!(p), json!(true)])?;
+    let note = core.dispatch(
+        "saveMemory",
+        &[json!(p), json!("Decision"), json!("The theme is flat")],
+    )?;
+    let lake = |action: &str, v: Value| core.dispatch("lake", &[json!(p), json!(action), v]);
+    let noted = lake("list", Value::Null)?["items"][0]["version"].clone();
+    lake(
+        "review",
+        json!({"name":note,"version":noted,"owner":"Tester","status":"approved"}),
+    )?;
+    let mut hashes = vec![];
+    for (name, station) in [("Colors", "project"), ("Small steps", "plan")] {
+        fs::write(
+            tmp.path().join("skill.md"),
+            format!("---\nname: {name}\ndescription: About {name}\n---\n\nText"),
+        )?;
+        let call = |m: &str, v: Value| core.dispatch(m, &[json!(p), json!("codex"), v]);
+        call("uploadSkills", Value::Null)?;
+        let d = call("skillReviews", Value::Null)?["drafts"][0].clone();
+        call(
+            "reviewSkill",
+            json!({"action":"approve","id":d["id"],"hash":d["hash"],"previous":d["previous"],"station":station,"consent":true}),
+        )?;
+        hashes.push(d["hash"].as_str().unwrap()[..12].to_owned());
+    }
 
     // A person says no, Build gets the reason, and the new change needs a new yes.
     fs::write(&css, "blue")?;
@@ -151,5 +193,65 @@ echo '{"type":"turn.completed"}'
     );
     act("human", json!({"version":second["run"]["version"]}))?;
     assert_eq!(report()?["decision"]["ready"], true);
+
+    // Build and its repair start new sessions, so they hear about the skill and the note too.
+    let log = std::path::PathBuf::from(std::env::var_os("AGENTIDE_FACTORY_CHILD").unwrap())
+        .with_file_name("requests");
+    let all = fs::read_to_string(&log)?;
+    for text in ["Implement the approved plan.", "A person said no: Use red"] {
+        let request = all.split("=====").filter(|r| r.contains(text)).last();
+        let request = request.unwrap();
+        assert!(request.contains(".agents/skills/colors.md"), "{request}");
+        assert!(request.contains("The theme is flat"), "{request}");
+    }
+
+    // What the agent was given is on the run once, and the no became one lesson.
+    let listed = row(id)?;
+    assert_eq!(
+        listed["used"],
+        json!([
+            {"kind":"note","name":note,"version":noted},
+            {"kind":"skill","name":"Colors","version":hashes[0]},
+            {"kind":"skill","name":"Small steps","version":hashes[1]},
+        ])
+    );
+    assert_eq!(
+        (&listed["rejected"], &listed["reopened"]),
+        (&json!(1), &json!(0))
+    );
+    let lessons = || -> Result<Vec<String>> {
+        let list = lake("list", Value::Null)?;
+        let texts = list["items"].as_array().unwrap().iter();
+        Ok(texts
+            .map(|item| item["text"].as_str().unwrap().to_owned())
+            .filter(|text| text.contains("type: lesson"))
+            .collect())
+    };
+    assert_eq!(lessons()?.len(), 1);
+    for text in ["Use red", "Now it is red."] {
+        assert!(lessons()?[0].contains(text), "{:?}", lessons()?);
+    }
+
+    // The next run on the same file hears about it, in the same words in every station.
+    let before = fs::read_to_string(&log)?;
+    assert!(!before.contains("Earlier runs in this project"));
+    fs::write(&css, "blue")?;
+    let chat = core.dispatch("createChat", &[json!(p), json!({"agent":"codex"})])?;
+    core.dispatch(
+        "factoryAction",
+        &[json!(p), chat["id"].clone(), json!("contract"), json!({"goal":"Update theme","scope":["renderer/**"],"protected":[],"done_when":[{"check":"unit"}]})],
+    )?;
+    assert_eq!(row(&chat["id"])?["state"], "ready");
+    let all = fs::read_to_string(&log)?;
+    let sections = all
+        .lines()
+        .skip_while(|line| !line.starts_with("Earlier runs in this project"))
+        .filter(|line| line.starts_with("- Goal: "))
+        .collect::<Vec<_>>();
+    assert_eq!(sections.len(), 2, "{sections:?}");
+    assert_eq!(sections[0], sections[1]);
+    let told = "Files: renderer/login.css, renderer/style.css | Sent back by a person: Use red";
+    assert!(sections[0].contains(told), "{sections:?}");
+    assert_eq!(lessons()?.len(), 1);
     Ok(())
 }

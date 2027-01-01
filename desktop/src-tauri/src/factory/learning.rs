@@ -153,3 +153,67 @@ pub fn earlier(core: &Core, project: &str, t: &Value) -> Result<String> {
         text
     })
 }
+
+// What Build said about its change, without the edits themselves.
+pub fn prose(reply: &str) -> String {
+    let text = regex(r"(?s)```json\b.*?(?:```|$)").replace_all(reply, "");
+    crate::store::cut(clean(&text).trim(), 2000)
+}
+
+// The ending to learn from. Each one counts once, and a stop needs something that went wrong since the last one.
+fn lesson(t: &Value, c: &Value) -> Option<Value> {
+    let r = &t["run"];
+    let (errors, rejections) = (arr(&r["errors"]), outcome::rejections(r));
+    let last = &t["learned"];
+    if last["history"] == arr(&r["history"]).len() {
+        return None;
+    }
+    let mut reason = stop(t);
+    let ready = reason.is_empty() && t["next"] == "ready" && runs::finished(t).is_some();
+    if !ready {
+        if reason.is_empty() {
+            reason = run::budget(r).into();
+        }
+        let new = errors.len() > n(&last["errors"]) as usize
+            || rejections.len() > n(&last["rejections"]) as usize;
+        if reason.is_empty() || !new {
+            return None;
+        }
+    }
+    let agent = node(c, "build")["agent"].as_str().unwrap_or(s(&t["agent"]));
+    Some(json!({
+        "key":key(t).ok()?,
+        "beadId":t["beadId"].as_str().filter(|id| !id.is_empty()),
+        "chatId":s(&t["id"]),
+        "agent":agent,
+        "outcome":if ready {"ready"} else {"stopped"},
+        "goal":s(&r["contract"]["goal"]),
+        "files":arr(&r["changes"]).iter().filter(|file| file.is_string()).collect::<Vec<_>>(),
+        "errors":errors.iter().map(|e| json!({"key":clean(s(&e["key"])),"feedback":clean(s(&e["feedback"]))})).collect::<Vec<_>>(),
+        "rejections":rejections.into_iter().map(clean).collect::<Vec<_>>(),
+        "fix":s(&t["fix"]),
+        "attempts":n(&r["attempts"]),
+        "reason":clean(&reason),
+        "previous":t["lesson"].as_str(),
+    }))
+}
+// A lesson is a bonus: whatever happens here, the run keeps its result.
+pub fn learn(
+    core: &Core,
+    project: &str,
+    t: &mut Value,
+    c: &Value,
+    teach: impl FnOnce(&Value) -> Result<Option<String>>,
+) {
+    let Some(input) = lesson(t, c) else {
+        return;
+    };
+    match teach(&input) {
+        Ok(Some(name)) => t["lesson"] = json!(name),
+        Ok(None) => {}
+        Err(e) => eprintln!("Could not save a lesson: {e:#}"),
+    }
+    let r = &t["run"];
+    t["learned"] = json!({"history":arr(&r["history"]).len(),"errors":arr(&r["errors"]).len(),"rejections":outcome::rejections(r).len()});
+    let _ = save(core, project, t);
+}
