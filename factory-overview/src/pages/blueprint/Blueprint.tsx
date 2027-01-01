@@ -1,251 +1,113 @@
-// Blueprint (/factory/:alias/blueprint): zoomable workflow diagram with live run status, a detail panel,
-// the Delivery sub-stage (?scope=delivery) and the factory.yaml definition (?view=definition). Spec: Blueprint.
-import { ArrowLeft, ChevronDown, ChevronUp, History, Map as MapIcon, Maximize, Minus, PanelRight, Pencil, Plus, Sparkles, X } from 'lucide-react'
-import { lazy, Suspense, useState, type CSSProperties } from 'react'
-import { Dialog, DialogTrigger, Popover } from 'react-aria-components'
-import { useNavigate, useSearchParams } from 'react-router'
-import { Avatar, Button, IconButton, Segmented, Spinner } from '@/components/ui'
-import { popoverClass } from '@/components/menu'
-import { blueprintVersions, canvasSize } from '@/data/factory'
-import { deliveryCanvas } from '@/data/delivery'
-import { fileByPath } from '@/data/definitionFiles'
-import { displayName, humanReviewGroups, isNested, transitionById } from '@/data/a-blueprint'
-import { blueprintRuns } from '@/data/runs'
-import { person } from '@/data/people'
+// Factory: the project's one pipeline (.agentide/factory.json), shown as a diagram and edited here.
+import { CircleHelp, Maximize, Minus, Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { host } from '@/api/host'
+import { useFactory, useProject, useRuns, useSaveFactory } from '@/api/hooks'
+import type { Config, Factory, Run, Simulation, Station } from '@/api/types'
+import { Button, IconButton, LoadingState, Pill, Segmented, Skeleton, errorToast } from '@/components/ui'
 import { cn } from '@/lib/cn'
-import { formatDate, shortAgo } from '@/lib/format'
-import { useSetParams } from '@/pages/runs/useSetParams'
+import { stations } from '@/lib/stations'
 import { Page } from '@/shell/Page'
-import { paths } from '@/shell/paths'
-import { DetailPanel } from './DetailPanel'
-import { Diagram, StageIcon } from './Diagram'
-import { creatorOf, humanReason, navTree, validStage, type NavNode } from './model'
+import { Activate } from './Activate'
+import { Definition } from './Definition'
+import { Diagram } from './Diagram'
+import { canvasSize } from './layout'
+import { Rules } from './Rules'
+import { StationPanel } from './StationPanel'
 import { useViewport } from './useViewport'
 
-const CodeViewer = lazy(() => import('@/pages/definition/CodeViewer').then((m) => ({ default: m.CodeViewer })))
+type View = 'diagram' | 'definition'
+type Panel = 'station' | 'rules' | 'activate'
 
 export default function Blueprint() {
-  const [params] = useSearchParams()
-  const set = useSetParams()
-  const view = params.get('view') ?? ''
-  const scope = params.get('scope') ?? ''
-  const tab = params.get('tab') ?? ''
-  const [history, setHistory] = useState(false)
+  const { data, isLoading, error } = useFactory()
+  return data ? <Editor factory={data} /> : (
+    <Page title="Factory"><LoadingState loading={isLoading} error={error} skeleton={<div className="p-6"><Skeleton className="h-96 w-full" /></div>}>{null}</LoadingState></Page>
+  )
+}
 
-  const inDelivery = scope === 'delivery'
-  const stage = validStage(params.get('stage') ?? '') ? params.get('stage') : null
-  const transition = transitionById(params.get('transition') ?? '') ? params.get('transition') : null
-  const panelOpen = params.get('panel') !== 'hidden'
+// Unsaved edits per project, kept while you visit another page.
+const drafts = new Map<string, { config: Config; base: Config }>()
 
-  // One selection at a time, written in a single URL update; the tab resets because stage and overview tabs differ.
-  const selectStage = (key: string | null, extra: Record<string, string | null> = {}) => set({ stage: key, transition: null, tab: null, panel: null, ...extra })
-  const selectTransition = (id: string) => set({ stage: null, transition: id, tab: null, panel: null })
-  const openDelivery = () => selectStage('delivery', { scope: 'delivery' })
-  const setTab = (t: string) => set({ tab: t })
-  const setPanel = (v: string | null) => set({ panel: v })
-  const setView = (v: string | null) => set({ view: v })
+function Editor({ factory }: { factory: Factory }) {
+  const project = useProject()!
+  const [params, setParams] = useSearchParams()
+  const [config, setConfig] = useState(drafts.get(project)?.config ?? factory.config)
+  const [base, setBase] = useState(drafts.get(project)?.base ?? factory.config)
+  const [simulation, setSimulation] = useState<Simulation | null>(null)
+  const save = useSaveFactory()
+  const runs = useRuns().data?.runs ?? []
+  const dirty = JSON.stringify(config) !== JSON.stringify(base)
 
-  const crumbs = [
-    { label: 'Blueprint', to: paths.blueprint },
-    ...(inDelivery ? [{ label: 'Delivery' }] : []),
-  ]
+  useEffect(() => { if (dirty) drafts.set(project, { config, base }); else drafts.delete(project) }, [project, config, base, dirty])
+  // Take over a newer saved version, unless there are edits here that it would throw away.
+  useEffect(() => {
+    if (!dirty && JSON.stringify(factory.config) !== JSON.stringify(base)) { setBase(factory.config); setConfig(factory.config) }
+  }, [factory.config, dirty, base])
+
+  const view: View = params.get('view') === 'definition' ? 'definition' : 'diagram'
+  const station = stations.find((s) => s === params.get('station')) ?? null
+  const panel = (['station', 'rules', 'activate'] as const).find((p) => p === params.get('panel')) ?? 'station'
+  const go = (next: Record<string, string | null>) => setParams((p) => { for (const [k, v] of Object.entries(next)) { if (v) p.set(k, v); else p.delete(k) } return p }, { replace: true })
+
+  const update = (next: Config) => { setConfig(next); setSimulation(null) }
+  const persist = (activate: boolean) => save.mutate({ config, activate }, {
+    onSuccess: (f) => { setBase(f.config); setConfig(f.config); setSimulation(null); toast.success(f.active ? 'Approved. Runs can use these rules.' : 'Rules saved. Approve them to let runs use them.') },
+    onError: (e) => errorToast(activate ? 'Not activated' : 'Could not save', e.message),
+  })
 
   return (
-    <Page title="Blueprint" crumbs={crumbs} scroll={false}
-      actions={
-        <>
-          <CustomBlueprint onHistory={() => setHistory(true)} />
-          {view !== 'definition' && (
-            <IconButton label={panelOpen ? 'Hide details' : 'Show details'} active={panelOpen} onPress={() => setPanel(panelOpen ? 'hidden' : null)}><PanelRight className="size-4" /></IconButton>
-          )}
-        </>
-      }>
-      <div className="relative h-full overflow-hidden bg-bp-canvas" style={{ '--bp-panel': view !== 'definition' && panelOpen ? '410px' : '0px' } as CSSProperties}>
-        {view === 'definition' ? (
-          <div className="h-full p-3 pt-16">
-            <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>
-              <CodeViewer value={fileByPath('factory.yaml')?.content ?? ''} language="yaml" className="h-full rounded-xl border border-line" />
-            </Suspense>
+    <Page title="Factory" scroll={false} actions={
+      <>
+        <Pill tone={dirty ? 'yellow' : factory.active ? 'green' : 'neutral'}>{dirty ? 'Unsaved changes' : factory.active ? 'Approved' : 'Not approved'}</Pill>
+        <Segmented<View> label="View" value={view} onChange={(v) => go({ view: v === 'diagram' ? null : v })} options={[{ value: 'diagram', label: 'Blueprint' }, { value: 'definition', label: 'Definition' }]} />
+        <IconButton label="Ask about the factory" onPress={() => host().askAbout('About this project\'s factory (.agentide/factory.json): ')}><CircleHelp className="size-4" /></IconButton>
+        {dirty && <Button variant="ghost" onPress={() => { setConfig(base); setSimulation(null) }}>Discard</Button>}
+        {dirty && <Button variant="primary" isDisabled={save.isPending} onPress={() => persist(false)}>Save rules</Button>}
+      </>
+    }>
+      <div className="flex h-full flex-col">
+        {dirty && factory.active && <p className="border-b border-line bg-surface px-4 py-2 text-sm text-fg-2">Saving ends the current approval. Runs pause until you approve the new rules.</p>}
+        <div className="flex min-h-0 flex-1 max-md:flex-col">
+          <div className="relative min-h-0 min-w-0 flex-1 bg-bp-canvas">
+            {view === 'definition' ? <Definition config={config} onChange={update} />
+              : <Canvas config={config} runs={runs} selected={station} route={simulation?.route ?? []} onSelect={(s) => go({ station: s, panel: null })}
+                  onMove={(id, at) => setConfig((c) => ({ ...c, workflow: { ...c.workflow, nodes: c.workflow.nodes.map((n) => (n.id === id ? { ...n, ...at } : n)) } }))} />}
           </div>
-        ) : (
-          <Canvas key={inDelivery ? 'delivery' : 'factory'} inset={panelOpen ? 410 : 0} inDelivery={inDelivery} stage={stage} transition={transition}
-            onStage={selectStage} onTransition={selectTransition} onOpenDelivery={openDelivery} />
-        )}
-
-        {/* Top left: map. Top centre: diagram/definition. */}
-        <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-          {view !== 'definition' && <NavigationMap current={stage} onPick={(k) => (k === 'factory' ? selectStage(null) : selectStage(k, inDelivery && !isNested(k) ? { scope: null } : {}))} />}
+          <aside aria-label="Factory settings" className="flex w-[380px] shrink-0 flex-col border-l border-line max-md:h-1/2 max-md:w-full max-md:border-t max-md:border-l-0">
+            <div className="border-b border-line p-2"><Segmented<Panel> label="Panel" value={panel} onChange={(p) => go({ panel: p === 'station' ? null : p })}
+              options={[{ value: 'station', label: 'Stations' }, { value: 'rules', label: 'Rules' }, { value: 'activate', label: 'Approve' }]} /></div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              {panel === 'rules' ? <Rules config={config} templates={factory.templates} onChange={update} />
+                : panel === 'activate' ? <Activate config={config} active={factory.active && !dirty} saving={save.isPending} result={simulation} onResult={setSimulation} onActivate={() => persist(true)} />
+                : <StationPanel config={config} station={station} onSelect={(s) => go({ station: s })} onChange={update} />}
+            </div>
+          </aside>
         </div>
-        <div className="absolute top-3 z-10 -translate-x-1/2" style={{ left: 'calc((100% - var(--bp-panel)) / 2)' }}>
-          <Segmented label="Blueprint view" value={view === 'definition' ? 'definition' : 'diagram'} onChange={(v) => setView(v === 'definition' ? 'definition' : null)}
-            options={[{ value: 'diagram', label: 'Diagram' }, { value: 'definition', label: 'Definition' }]} />
-        </div>
-
-        {view !== 'definition' && !inDelivery && <HumanReview />}
-        {view !== 'definition' && inDelivery && (
-          <div className="absolute bottom-3 left-3 z-10">
-            <Button icon={<ArrowLeft className="size-4" />} className="shadow-button" onPress={() => selectStage('delivery', { scope: null })}>Back to parent stage</Button>
-          </div>
-        )}
-        {view !== 'definition' && panelOpen && (
-          <DetailPanel stage={stage} transition={transition} tab={tab} setTab={setTab} label={inDelivery ? 'Delivery' : undefined}
-            onStage={selectStage} onTransition={selectTransition} onClose={() => setPanel('hidden')} />
-        )}
-        {history && <VersionHistory onClose={() => setHistory(false)} />}
       </div>
     </Page>
   )
 }
 
-function Canvas({ inset, inDelivery, stage, transition, onStage, onTransition, onOpenDelivery }: {
-  inset: number; inDelivery: boolean; stage: string | null; transition: string | null
-  onStage: (k: string | null) => void; onTransition: (id: string) => void; onOpenDelivery: () => void
-}) {
-  const size = inDelivery ? deliveryCanvas : canvasSize
-  const vp = useViewport(size, inset)
+function Canvas(p: { config: Config; runs: Run[]; selected: Station | null; route: Station[]; onSelect: (s: Station) => void; onMove: (id: Station, at: { x: number; y: number }) => void }) {
+  // The size is fixed while editing, so dragging a station does not re-fit the view under the pointer.
+  const [size] = useState(() => canvasSize(p.config.workflow.nodes))
+  const vp = useViewport(size)
   return (
     <>
-      <div ref={vp.ref} {...vp.handlers} tabIndex={0} role="application" aria-roledescription="diagram"
-        aria-label={`${inDelivery ? 'Delivery sub-stage' : 'Blueprint'} diagram. Arrow keys pan, plus and minus zoom, Tab moves between stages and transitions.`}
-        className="absolute inset-0 cursor-grab touch-none outline-none select-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
-        onClick={(e) => { if (e.target === e.currentTarget && !vp.wasDrag()) onStage(null) }}>
-        <div className="absolute top-0 left-0 origin-top-left" style={{ width: size.w, height: size.h, transform: `translate(${vp.view.x}px, ${vp.view.y}px) scale(${vp.view.k})` }}>
-          <Diagram scope={inDelivery ? 'delivery' : 'factory'} stage={stage} transition={transition} onStage={onStage} onTransition={onTransition} onOpenDelivery={onOpenDelivery} />
+      <div ref={vp.ref} {...vp.handlers} tabIndex={0} role="application" aria-label="Pipeline diagram. Arrow keys pan, plus and minus zoom."
+        className={cn('absolute inset-0 cursor-grab touch-none overflow-hidden outline-none select-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset')}>
+        <div className="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${vp.view.x}px, ${vp.view.y}px) scale(${vp.view.k})` }}>
+          <Diagram {...p} zoom={vp.view.k} />
         </div>
       </div>
-      <div className="absolute right-3 bottom-3 z-20 flex h-9 w-[100px] items-center justify-between rounded-md border border-line bg-page px-1 shadow-button" style={{ right: 'calc(var(--bp-panel, 0px) + 12px)' }}>
+      <div className="absolute right-3 bottom-3 flex items-center rounded-md border border-line bg-page p-0.5">
         <IconButton label="Zoom out" onPress={() => vp.zoomBy(1 / 1.25)}><Minus className="size-4" /></IconButton>
         <IconButton label="Zoom in" onPress={() => vp.zoomBy(1.25)}><Plus className="size-4" /></IconButton>
         <IconButton label="Fit to view" onPress={vp.fit}><Maximize className="size-4" /></IconButton>
       </div>
     </>
-  )
-}
-
-// Top left: Navigation tree (Factory › Start, Delivery with its stages, Recap, End).
-function NavigationMap({ current, onPick }: { current: string | null; onPick: (key: string) => void }) {
-  const tree = navTree()
-  const Row = ({ n, depth }: { n: NavNode; depth: number }) => (
-    <li>
-      <button onClick={() => onPick(n.key)} aria-current={current === n.key || (n.key === 'factory' && !current)}
-        className={cn('flex w-full items-center gap-2 rounded-md py-1 pr-2 text-left text-sm hover:bg-surface-2', (current === n.key || (n.key === 'factory' && !current)) && 'bg-surface-2 font-medium')}
-        style={{ paddingLeft: 8 + depth * 16 }}>
-        {n.key === 'factory' ? <MapIcon className="size-4 text-fg-3" aria-hidden /> : <StageIcon stageKey={n.key} className="size-4 text-fg-3" />}{n.label}
-      </button>
-      {n.children.length > 0 && <ul>{n.children.map((c) => <Row key={c.key} n={c} depth={depth + 1} />)}</ul>}
-    </li>
-  )
-  return (
-    <DialogTrigger>
-      <IconButton label="Navigation" className="border border-line bg-page shadow-button"><MapIcon className="size-4" /></IconButton>
-      <Popover placement="bottom start" offset={6} className={cn(popoverClass, 'w-60')}>
-        <Dialog aria-label="Navigation" className="p-1 outline-none">
-          {({ close }) => (
-            <>
-              <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-fg-3">Navigation</p>
-              <ul onClick={(e) => { if ((e.target as Element).closest('button')) close() }}><Row n={tree} depth={0} /></ul>
-            </>
-          )}
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
-  )
-}
-
-// Bottom left: "7 require human review", expandable and closable, grouped by stage.
-function HumanReview() {
-  const groups = humanReviewGroups(blueprintRuns)
-  const total = groups.reduce((n, g) => n + g.runs.length, 0)
-  const [open, setOpen] = useState(false)
-  const [closed, setClosed] = useState(false)
-  const navigate = useNavigate()
-  if (closed || total === 0) return null
-  return (
-    <div className="absolute bottom-3 left-3 z-10 w-[360px] max-w-[calc(100%-24px)] overflow-hidden rounded-lg border border-line bg-page shadow-menu">
-      {open && (
-        <div className="max-h-[50vh] overflow-y-auto border-b border-line p-2">
-          {groups.map((g) => (
-            <div key={g.key} className="mb-2 last:mb-0">
-              <p className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-fg-3"><StageIcon stageKey={g.key} className="size-3.5" />{displayName(g.key)} <span>{g.runs.length}</span></p>
-              {g.runs.map((r) => {
-                const who = creatorOf(r)
-                return (
-                  <button key={r.run_id} onClick={() => navigate(paths.run(r.run_id))} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{r.title}</span>
-                      <span className="block truncate text-xs text-fg-3">{humanReason(r)}</span>
-                    </span>
-                    <span className="text-xs text-fg-3 tabular-nums">{shortAgo(r.updated_at)}</span>
-                    <Avatar name={who.name} color={who.color} size={18} />
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="flex h-[46px] items-center gap-2 px-3">
-        <span aria-hidden className="size-3 rounded-[2px] bg-yellow-400" />
-        <button aria-expanded={open} onClick={() => setOpen(!open)} className="flex flex-1 items-center gap-1 text-left text-sm font-medium">
-          {total} require human review{open ? <ChevronDown className="size-4 text-fg-3" /> : <ChevronUp className="size-4 text-fg-3" />}
-        </button>
-        <IconButton label="Close human review list" onPress={() => setClosed(true)}><X className="size-4" /></IconButton>
-      </div>
-    </div>
-  )
-}
-
-// Header: "Custom blueprint" card with an explanation, Version history and Edit (view only).
-function CustomBlueprint({ onHistory }: { onHistory: () => void }) {
-  return (
-    <DialogTrigger>
-      <Button icon={<Sparkles className="size-4" />}>Custom blueprint</Button>
-      <Popover placement="bottom end" offset={6} className={cn(popoverClass, 'w-80')}>
-        <Dialog aria-label="Custom blueprint" className="space-y-3 p-4 outline-none">
-          {({ close }) => (
-            <>
-              <h2 className="text-sm font-semibold">Custom blueprint</h2>
-              <p className="text-sm text-fg-2">This factory follows its own workflow instead of the default one. Each stage, rule and gate lives in factory.yaml, and every change is saved as a new version you can look back on.</p>
-              <div className="flex gap-2">
-                <Button icon={<History className="size-4" />} onPress={() => { close(); onHistory() }}>Version history</Button>
-                <Button icon={<Pencil className="size-4" />} viewOnly>Edit</Button>
-              </div>
-            </>
-          )}
-        </Dialog>
-      </Popover>
-    </DialogTrigger>
-  )
-}
-
-// 320 px right panel: Current version, then five versions on a vertical line.
-function VersionHistory({ onClose }: { onClose: () => void }) {
-  return (
-    <aside aria-label="Version history" className="absolute top-0 right-0 bottom-0 z-30 flex w-[320px] flex-col border-l border-line bg-page shadow-menu">
-      <div className="flex h-12 items-center justify-between border-b border-line px-4">
-        <h2 className="text-sm font-semibold">Version history</h2>
-        <IconButton label="Close version history" onPress={onClose}><X className="size-4" /></IconButton>
-      </div>
-      <ol className="flex-1 overflow-y-auto p-4">
-        <li className="relative pb-5 pl-6">
-          <span aria-hidden className="absolute top-1.5 left-1 size-2.5 rounded-full bg-blue-500" />
-          <span aria-hidden className="absolute top-4 bottom-0 left-[8.5px] w-px bg-line" />
-          <p className="text-sm font-medium">Current version</p>
-          <p className="text-xs text-fg-3">{blueprintVersions[0].hash} · live</p>
-        </li>
-        {blueprintVersions.map((v, i) => {
-          const who = person(v.author)
-          return (
-            <li key={v.hash} className="relative pb-5 pl-6">
-              <span aria-hidden className="absolute top-1.5 left-1 size-2.5 rounded-full border-2 border-fg-muted bg-page" />
-              {i < blueprintVersions.length - 1 && <span aria-hidden className="absolute top-4 bottom-0 left-[8.5px] w-px bg-line" />}
-              <p className="flex items-center gap-2 text-xs text-fg-3"><code className="font-mono text-fg-2">{v.hash}</code>{formatDate(v.date)}</p>
-              <p className="mt-0.5 text-sm">{v.message}</p>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-fg-3"><Avatar name={who.name} color={who.color} size={16} />{who.name}</p>
-            </li>
-          )
-        })}
-      </ol>
-    </aside>
   )
 }
