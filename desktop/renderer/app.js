@@ -233,6 +233,7 @@
       loadBeads();
       factoryTask.refresh();
     },
+    markdown: md.renderMarkdown,
   });
 
   const announce = () => window.dispatchEvent(new Event('agentide-change'));

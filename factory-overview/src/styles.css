@@ -166,6 +166,22 @@ button:not(:disabled),
   cursor: pointer;
 }
 
+/* Agent Markdown, built by desktop/renderer/markdown.js */
+.md { overflow-wrap: anywhere; }
+.md > * + * { margin-top: 0.6em; }
+.md .md-h { font-weight: 600; }
+.md ul { list-style: disc; padding-left: 1.4em; }
+.md ol { list-style: decimal; padding-left: 1.6em; }
+.md a { color: var(--color-accent-400); text-decoration: underline; }
+.md blockquote { border-left: 2px solid var(--line-field); padding-left: 0.8em; }
+.md .md-code { border-radius: 4px; background: var(--surface-2); padding: 0 4px; font-size: 0.9em; }
+.md .md-pre pre { overflow-x: auto; border-radius: 6px; background: var(--surface-2); padding: 8px 10px; font-size: 12px; }
+.md .md-lang,
+.md .md-copy { display: none; }
+.md .md-table { overflow-x: auto; }
+.md th,
+.md td { border: 1px solid var(--line-field); padding: 2px 8px; text-align: left; }
+
 /* Thin scrollbars */
 * {
   scrollbar-width: thin;

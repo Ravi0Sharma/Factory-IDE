@@ -1,13 +1,13 @@
 // One decision: the question, the evidence worth a glance, and yes, no or later. Answers by button or by Y, N and L.
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { host } from '@/api/host'
 import { useAnswer, useReport } from '@/api/hooks'
 import type { Run, RunAsk } from '@/api/types'
 import { evidence, question } from '@/lib/decisions'
+import { useAnswerKeys } from '@/lib/keys'
+import { AnswerBox } from './answer'
 import { Button, Card, Kbd } from './ui'
-
-const SETTLE_MS = 400 // a second press meant for the previous decision must not answer this one
 
 type Props = { run: Run; busy: boolean; onLater?: () => void; details?: boolean }
 
@@ -41,20 +41,7 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
     if (feedback?.trim() && !blocked) answer.mutate({ run, ask, yes: false, version, feedback: feedback.trim() })
   }
 
-  const keys = useRef<Record<string, (() => void) | undefined>>({})
-  useEffect(() => { keys.current = { y: yes, n: no, l: onLater } })
-  useEffect(() => {
-    const shown = performance.now()
-    const press = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')
-      const act = keys.current[e.key.toLowerCase()]
-      if (!act || typing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || performance.now() - shown < SETTLE_MS) return
-      e.preventDefault()
-      act()
-    }
-    window.addEventListener('keydown', press)
-    return () => window.removeEventListener('keydown', press)
-  }, [])
+  useAnswerKeys({ y: yes, n: no, l: onLater })
 
   return (
     <Card className="p-5">
@@ -71,15 +58,7 @@ function Ask({ run, ask, busy, onLater, details }: Props & { ask: RunAsk }) {
         <details className="mt-3 text-sm"><summary className="cursor-pointer text-fg-3">What the reviewer said</summary><p className="mt-1 whitespace-pre-wrap break-words text-fg-2">{review.feedback}</p></details>
       )}
       {feedback !== null && (
-        <label className="mt-4 block">
-          <span className="mb-1 block text-xs text-fg-3">What should change?</span>
-          <textarea autoFocus rows={3} maxLength={1000} value={feedback} onChange={(e) => setFeedback(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setFeedback(null)
-              else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() }
-            }}
-            className="block w-full resize-y rounded border border-line-field bg-page px-2 py-1.5 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent-500" />
-        </label>
+        <AnswerBox label="What should change?" maxLength={1000} value={feedback} onChange={setFeedback} onSend={send} onCancel={() => setFeedback(null)} />
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {feedback !== null ? (

@@ -9,6 +9,7 @@ type Host = {
   newTask: () => void
   openBoard: () => void
   settingsChanged: () => void
+  markdown: (text: string) => DocumentFragment
 }
 type HostWindow = Window & { agentIde?: Api; agentIdeHost?: Host }
 
