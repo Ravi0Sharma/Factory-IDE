@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Config, Reply, Run } from '@/api/types'
 import { canvasSize, edgePath, nodePoint, toConfig } from '@/pages/blueprint/layout'
+import { areaGraph, areaOf, fileGraph, fileRows, folderGraph, place } from '@/pages/dependencies/graph'
 import { dayKey, summarize } from '@/pages/metrics/summarize'
 import { inbox, evidence, question } from './decisions'
 import { filterRuns, stations } from './stations'
@@ -81,4 +82,34 @@ describe('blueprint layout', () => {
     expect(toConfig({ x: -500, y: 99_999 })).toEqual({ x: 0, y: 2000 })
   })
   it('sends repairs around the outside', () => expect(edgePath({ x: 100, y: 300 }, { x: 100, y: 0 }, true).d).toContain('C36 331'))
+})
+
+describe('dependencies', () => {
+  const files = ['a/one.ts', 'a/two.ts', 'b/base.ts', 'top.ts'].map((path) => ({ path, changed: path === 'b/base.ts' }))
+  // one and two use base, and one and two use each other
+  const data = { state: 'ready' as const, note: '', files, links: [[0, 2, 3], [1, 2, 1], [0, 1, 1], [1, 0, 1]] as [number, number, number][] }
+  const rows = fileRows(data)
+  it('marks the files that use a changed file', () => {
+    expect([...rows.values()].filter((r) => r.affected).map((r) => r.path)).toEqual(['a/one.ts', 'a/two.ts'])
+    expect(rows.get('b/base.ts')).toMatchObject({ changed: true, affected: false, usedBy: ['a/one.ts', 'a/two.ts'] })
+  })
+  it('groups files by folder, and by parent folder when there are many', () => {
+    expect(areaGraph(data, rows).links).toEqual([{ from: 'a', to: 'b', count: 4 }])
+    const deep = Array.from({ length: 40 }, (_, i) => `src/${i % 5}/${i}/x.ts`)
+    expect(new Set(deep.map(areaOf(deep))).size).toBe(5)
+  })
+  it('puts a box before what it uses, also when files use each other', () => {
+    const graph = folderGraph(data, rows, 'a')
+    const { at } = place(graph)
+    expect(graph.links).toHaveLength(2)
+    expect(at.get('a/one.ts')).not.toEqual(at.get('a/two.ts'))
+    const around = place(fileGraph(data, rows, 'b/base.ts'))
+    const layer = (id: string) => around.at.get(id)![around.down ? 'y' : 'x']
+    expect(layer('a/one.ts')).toBeLessThan(layer('b/base.ts'))
+  })
+  it('places every box, without links too, and none on top of another', () => {
+    const graph = areaGraph(data, rows)
+    const points = [...place(graph).at.values()].map((p) => `${p.x} ${p.y}`)
+    expect(new Set(points).size).toBe(graph.boxes.length)
+  })
 })

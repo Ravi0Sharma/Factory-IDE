@@ -36,6 +36,12 @@ export type Run = {
   changes: string[]
   chats: RunChat[]
 }
+export type CodeGraph = {
+  state: 'ready' | 'built' | 'available' | 'none' // built: a graph exists, but graphify is not installed to update it
+  note: string // why the graph could not be brought up to date
+  files: { path: string; changed: boolean }[]
+  links: [from: number, to: number, count: number][] // positions in files; from uses to
+}
 export type RunList = { active: boolean; mode: string | null; busy: boolean; queue: boolean; runs: Run[] }
 
 // Something an agent said that waits for the user (chat/inbox.rs). `text` is the reply without its question.
