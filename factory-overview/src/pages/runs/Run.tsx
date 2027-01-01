@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn'
 import { useNow } from '@/lib/clock'
 import { duration, formatDateTime, num, relativeTime, usd } from '@/lib/format'
 import { verdicts } from '@/lib/decisions'
-import { agentName, roleName, stateColor, stationName, stations } from '@/lib/stations'
+import { agentName, outcomeColor, outcomeName, roleName, stateColor, stationName, stations } from '@/lib/stations'
 import { Page } from '@/shell/Page'
 
 export default function RunPage() {
@@ -47,6 +47,8 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
     ...(run.startedAt ? [['Started', formatDateTime(run.startedAt)] as [string, ReactNode]] : []),
     ...(run.risk ? [['Risk', run.risk[0].toUpperCase() + run.risk.slice(1)] as [string, ReactNode]] : []),
     ...(run.managed ? [['Working time', `${Math.round(run.activeMs / 60_000)}${run.minuteLimit ? ` of ${run.minuteLimit}` : ''} min`], ['Tokens', `${num(run.tokens)}${run.tokenLimit ? ` of ${num(run.tokenLimit)}` : ''}`], ...(run.reviewTokens ? [['Review tokens', `${num(run.reviewTokens)}${run.reviewTokenLimit ? ` of ${num(run.reviewTokenLimit)}` : ''}`]] : []), ['Repairs', String(run.attempts)]] as [string, ReactNode][] : []),
+    ...(run.rejected ? [['Sent back', times(run.rejected)] as [string, ReactNode]] : []),
+    ...(run.reopened ? [['Reopened', times(run.reopened)] as [string, ReactNode]] : []),
     ...(run.costUsd !== null ? [['Cost', usd(run.costUsd)] as [string, ReactNode]] : []),
   ]
   return (
@@ -69,6 +71,15 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
           ))}</ul>
           {!run.chats.length && <p className="text-fg-3">The chats on this run were deleted.</p>}
         </Section>
+        {run.outcome && (
+          <Section title="After Ready">
+            <p className="flex items-center gap-2 font-medium"><span aria-hidden className="size-2 rounded-full" style={{ background: outcomeColor[run.outcome.state] }} />{outcomeName[run.outcome.state]}</p>
+            {run.outcome.reason && <p className="mt-1 text-fg-2">{run.outcome.reason}</p>}
+            {(run.outcome.commit || run.outcome.committedAt) && (
+              <p className="mt-2 text-xs text-fg-3">Committed{run.outcome.commit && <> in <code title={run.outcome.commit}>{run.outcome.commit.slice(0, 7)}</code></>}{run.outcome.committedAt && <>, <time>{formatDateTime(run.outcome.committedAt)}</time></>}</p>
+            )}
+          </Section>
+        )}
         {contract && (
           <Section title="Contract">
             <p className="whitespace-pre-wrap">{contract.goal}</p>
@@ -116,6 +127,8 @@ function Detail({ run, report, busy }: { run: Run; report?: Report | null; busy:
     </div>
   )
 }
+
+const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <Card className="p-4"><h2 className="mb-2 font-semibold">{title}</h2>{children}</Card>
