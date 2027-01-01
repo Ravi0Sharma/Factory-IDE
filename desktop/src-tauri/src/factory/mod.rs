@@ -861,15 +861,25 @@ fn execute(
             !t.is_null() && t["id"] == chat["id"] && !truth(&t["pending"]),
             "Open the task chat and review its contract."
         );
+        let reject = action == "reject" && ["risk", "human"].contains(&s(&t["next"]));
         if action != "contract" {
             ensure!(
-                t["next"] == action && !truth(&t["block"]),
+                (reject || t["next"] == action) && !truth(&t["block"]),
                 "{}",
                 t["block"]
                     .as_str()
                     .filter(|s| !s.is_empty())
                     .unwrap_or("Refresh the Factory report.")
             );
+        }
+        if reject {
+            let state = live(core, project, &approved)?;
+            ensure!(
+                state["version"] == data["version"],
+                "The reviewed change has expired."
+            );
+            run::reject(&mut t["run"], &state, s(&data["feedback"]))?;
+            t["next"] = json!("build");
         }
         t["queued"] = json!(false);
         save(core, project, &t)?;
@@ -879,7 +889,7 @@ fn execute(
             &mut t,
             &approved,
             &operation.cancel,
-            action,
+            if reject { "build" } else { action },
             &data["version"],
         )?;
         Ok(json!({"ok":true}))

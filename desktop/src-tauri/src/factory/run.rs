@@ -86,8 +86,9 @@ pub fn budget(r: &Value) -> &'static str {
         ""
     }
 }
+// The limits are for automatic repairs. A person who sends a change back is not one of them.
 fn repair(r: &Value) -> &'static str {
-    if s(&r["repairFrom"]).is_empty() {
+    if ["", "human"].contains(&s(&r["repairFrom"])) {
         return "";
     }
     let repeat = n(&r["limits"]["repeat"]) as usize;
@@ -143,10 +144,10 @@ pub fn begin_build(r: &mut Value, c: &Value, plan: bool, enforced: bool) -> Resu
         plan,
     )?;
     ensure!(s(&r["busy"]).is_empty(), "A station is already running.");
-    if repairing {
-        r["attempts"] = json!(n(&r["attempts"]) + 1);
-    } else {
+    if !repairing {
         r["feedback"] = json!("");
+    } else if r["repairFrom"] != "human" {
+        r["attempts"] = json!(n(&r["attempts"]) + 1);
     }
     invalidate(r);
     r["repairFrom"] = Value::Null;
@@ -427,6 +428,20 @@ pub fn approve(r: &mut Value, state: &Value) -> Result<()> {
         json!({"ok":true,"at":now(),"version":r["version"],"fingerprint":r["fingerprint"]});
     r["approval"] = approval.clone();
     record(r, "human", approval);
+    update(r, state);
+    Ok(())
+}
+// A person's no: the change goes back to Build with what should be different.
+pub fn reject(r: &mut Value, state: &Value, feedback: &str) -> Result<()> {
+    let g = gate(r, state);
+    let station = s(&g["next"]);
+    ensure!(["risk", "human"].contains(&station), "{}", s(&g["reason"]));
+    let feedback = feedback.trim().chars().take(1000).collect::<String>();
+    ensure!(!feedback.is_empty(), "Say what should change.");
+    record(r, station, json!({"ok":false,"feedback":feedback}));
+    r["riskPending"] = json!(false);
+    r["repairFrom"] = json!("human");
+    r["feedback"] = json!(format!("A person said no: {feedback}"));
     update(r, state);
     Ok(())
 }

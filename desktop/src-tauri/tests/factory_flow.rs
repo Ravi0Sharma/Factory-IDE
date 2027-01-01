@@ -26,6 +26,8 @@ echo '{"type":"thread.started","thread_id":"fixture"}'
 case "$request" in
   *"Implement the approved plan."*)
     printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"blue\",\"after\":\"green\"}]}\n\u0060\u0060\u0060"}}' ;;
+  *"A person said no: Use red"*)
+    printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"\u0060\u0060\u0060json\n{\"edits\":[{\"path\":\"renderer/style.css\",\"before\":\"green\",\"after\":\"red\"}]}\n\u0060\u0060\u0060"}}' ;;
   *) echo '{"type":"item.completed","item":{"type":"agent_message","text":"Plan: edit the theme."}}' ;;
 esac
 echo '{"type":"turn.completed"}'
@@ -78,7 +80,36 @@ echo '{"type":"turn.completed"}'
     let verified = report()?;
     assert_eq!(verified["decision"]["ready"], true, "{verified}");
     assert_eq!(fs::read_to_string(&css)?, "green");
-    fs::write(css, "red")?;
+    fs::write(&css, "red")?;
     assert_eq!(report()?["decision"]["ready"], false);
+
+    // A person says no, Build gets the reason, and the new change needs a new yes.
+    fs::write(&css, "blue")?;
+    let chat = core.dispatch("createChat", &[json!(p), json!({"agent":"codex"})])?;
+    let id = &chat["id"];
+    let act = |action: &str, data: Value| {
+        core.dispatch(
+            "factoryAction",
+            &[json!(p), id.clone(), json!(action), data],
+        )
+    };
+    let report = || -> Result<Value> { core.dispatch("factoryReport", &[json!(p), id.clone()]) };
+    act(
+        "contract",
+        json!({"goal":"Update theme","scope":["renderer/**"],"protected":[],"done_when":["Looks right",{"check":"unit"}]}),
+    )?;
+    let first = report()?;
+    assert_eq!(first["next"], "human", "{first}");
+    let version = &first["run"]["version"];
+    assert!(act("reject", json!({"version":"stale","feedback":"Use red"})).is_err());
+    assert!(act("reject", json!({"version":version,"feedback":""})).is_err());
+    assert_eq!(fs::read_to_string(&css)?, "green");
+    act("reject", json!({"version":version,"feedback":"Use red"}))?;
+    assert_eq!(fs::read_to_string(&css)?, "red");
+    let second = report()?;
+    assert_eq!(second["next"], "human", "{second}");
+    assert!(act("human", json!({"version":version})).is_err());
+    act("human", json!({"version":second["run"]["version"]}))?;
+    assert_eq!(report()?["decision"]["ready"], true);
     Ok(())
 }

@@ -329,6 +329,31 @@ fn repairs_are_bounded_and_contract_updates_preserve_accounting() {
     assert_eq!(run::gate(&r, &e)["reason"], "Task token budget exhausted.");
 }
 #[test]
+fn a_persons_no_goes_back_to_build_without_using_up_repairs() {
+    let p = project();
+    let (c, mut r, e) = prepared(p.path(), "Assisted", "low", json!([{"check":"unit"}]));
+    r["attempts"] = r["limits"]["attempts"].clone();
+    let used = r["attempts"].clone();
+    assert!(run::reject(&mut r, &e, " ").is_err());
+    assert_eq!(run::gate(&r, &e)["next"], "risk");
+    run::reject(&mut r, &e, "Keep the old color").unwrap();
+    let g = run::gate(&r, &e);
+    assert_eq!(g["next"], "build");
+    assert_eq!(g["reason"], "A person said no: Keep the old color");
+    assert!(run::reject(&mut r, &e, "Again").is_err());
+    run::begin_build(&mut r, &c, false, true).unwrap();
+    assert_eq!(r["attempts"], used);
+    assert_eq!(r["feedback"], "A person said no: Keep the old color");
+    let (changes, a) = (r["changes"].clone(), r["assessment"].clone());
+    run::finish_build(&mut r, true, &changes, &e["version"], &e["fingerprint"], a);
+    run::accept_risk(&mut r);
+    pass(&mut r, &e);
+    let mut stale = e.clone();
+    stale["version"] = json!("changed");
+    assert!(run::reject(&mut r, &stale, "Too late").is_err());
+    assert_eq!(run::gate(&r, &e)["next"], "human");
+}
+#[test]
 fn time_budget_counts_work_and_not_waiting() {
     let p = project();
     let (_, mut r, e) = prepared(p.path(), "Factory", "high", json!([{"check":"unit"}]));
