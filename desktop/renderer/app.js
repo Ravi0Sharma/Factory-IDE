@@ -103,6 +103,7 @@
     agents: [],
     projects: [],
     project: null,
+    assistant: null, // the folder behind Ask AgentIde, which is opened like a project
     projectToken: 0,
     view: 'chat', // 'chat', 'board', 'page' (the frame with Home, Runs, Dependencies, Metrics and Factory) or 'settings'
     page: '/home', // the frame's route
@@ -135,6 +136,8 @@
   const board = window.createProjectBoard({ state, $, h, icon, ago, call, md, agentLabel, loadBeads, openChat, openRun, draftTask, linkTask });
   const settings = window.createSettings({ state, $, h, icon, call, toast, armConfirm, permissions: PERMISSIONS, agentLabel, currentAgent,
     agentOptionsFor, saveSettings, saveAgentOption, initBeads, reloadSkills: loadSkills });
+
+  const asking = () => !!state.project && state.project === state.assistant;
 
   // ---------- navigation ----------
   const PAGES = ['home', 'runs', 'dependencies', 'metrics', 'factory'];
@@ -366,6 +369,7 @@
   }
 
   function currentProject() {
+    if (asking()) return { path: state.project, name: 'Ask AgentIde' };
     return state.projects.find((p) => p.path === state.project) || (state.project ? { path: state.project, name: baseName(state.project) } : null);
   }
 
@@ -530,10 +534,11 @@
     state.replies = [];
     settings.reset();
     state.renamingChat = null;
-    if (keepPrompt) setView('chat');
+    if (keepPrompt || asking()) setView('chat');
     else showPage('/home');
     announce();
     renderAll();
+    if (asking()) { await loadChats(); focusComposer(); return; }
     const saved = await call('saveSettings', { lastProject: path });
     if (saved && typeof saved === 'object') state.settings = { ...state.settings, ...saved };
     if (token !== state.projectToken) return;
@@ -938,6 +943,8 @@
     $('title-project').textContent = project ? project.name || baseName(project.path) : 'No project';
     document.title = project ? `${project.name || baseName(project.path)} – AgentIde` : 'AgentIde';
     document.body.classList.toggle('no-project', !project);
+    document.body.classList.toggle('asking', asking());
+    $('ask').classList.toggle('active', asking());
   }
 
   function renderProjects() {
@@ -976,8 +983,8 @@
       list.appendChild(li);
     }
     const hasActive = state.projects.some((p) => p.path === state.project);
-    section.hidden = !hasActive;
-    if (!hasActive && section.parentElement !== $('sidebar')) $('sidebar').appendChild(section);
+    section.hidden = !hasActive && !asking();
+    if (!hasActive) $('ask-chats').appendChild(section);
     $('project-empty').hidden = state.projects.length > 0;
     renderRecent();
   }
@@ -1166,7 +1173,17 @@
     autoScroll(true);
   }
 
+  const QUESTIONS = ['What is waiting for me?', 'Walk me through what happened this week', 'What should I do next?'];
+
   function renderWelcome() {
+    if (asking()) {
+      return h('div', { class: 'welcome' },
+        h('h2', { text: 'What would you like to know?' }),
+        h('p', { text: 'Sees all your projects, runs, tasks and chats. It reads and suggests. You decide.' }),
+        h('div', { class: 'welcome-steps' }, QUESTIONS.map((text) => h('button', {
+          class: 'step-pick', type: 'button', text, onclick: () => { $('composer-input').value = text; send(); },
+        }))));
+    }
     const project = currentProject();
     const chat = state.chat;
     const wrap = h('div', { class: 'welcome' },
@@ -1220,7 +1237,7 @@
     if (role === 'assistant') {
       const content = h('div', { class: 'md' });
       content.appendChild(md.renderMarkdown(text));
-      return h('div', { class: 'msg assistant', dataset: { role } }, content);
+      return h('div', { class: 'msg assistant', dataset: { role } }, content, (message.tasks || []).map((task, i) => renderProposal(message, task, i)));
     }
     if (role === 'tool') {
       const tool = message.tool || {};
@@ -1243,6 +1260,38 @@
       return h('div', { class: 'msg error', dataset: { role }, role: 'alert' }, icon('alert'), h('div', { class: 'error-text', text }));
     }
     return h('div', { class: 'msg system', dataset: { role } }, h('span', { text }));
+  }
+
+  // A task Ask AgentIde suggests. Nothing exists until the user answers here.
+  function renderProposal(message, task, index) {
+    const { project, chatId } = state;
+    const answer = (action) => async () => {
+      card.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+      await call('decideTask', project, chatId, message.id, index, action);
+      if (state.chatId === chatId) await refreshOpenChat(); // also after an error, which may have come after the task was created
+    };
+    const button = (text, onclick, primary) => h('button', { type: 'button', class: (primary ? 'primary' : 'ghost') + ' small', text, onclick });
+    const start = (text) => button(text, answer('start'), true);
+    let actions;
+    if (task.dismissed) actions = [h('span', { class: 'muted', text: 'Declined' })];
+    else if (task.chatId) actions = [h('span', { class: 'muted', text: `Agent started on ${task.beadId}` }), button('Open chat', () => openIn(task.project, 'chat', task.chatId))];
+    else if (task.beadId) actions = [h('span', { class: 'muted', text: `Created as ${task.beadId}` }), start('Start agent')];
+    else actions = [start('Create and start agent'), button('Create task', answer('create')), button('No', answer('dismiss'))];
+    const body = h('div', { class: 'md' });
+    body.appendChild(md.renderMarkdown(task.body));
+    const card = h('section', { class: 'proposal', 'aria-label': `Proposed task: ${task.title}` },
+      h('small', { class: 'muted', text: `Proposed task · ${task.name}` }), h('strong', { text: task.title }), body,
+      h('div', { class: 'proposal-actions' }, actions));
+    return card;
+  }
+
+  // Follows a link from Ask AgentIde into a project.
+  async function openIn(project, kind, id) {
+    if (!state.projects.some((p) => p.path === project)) { toast('This project is not in the list. Open the folder again.', 'error'); return; }
+    if (project !== state.project) await openProject(project);
+    if (project !== state.project) return;
+    if (kind === 'run') openRun(id);
+    else openChat(id);
   }
 
   function autoScroll(force) {
@@ -1381,7 +1430,7 @@
     $('permission-select').querySelector('[value=bypassPermissions]').hidden = currentAgent() === 'codex';
     $('permission-select').value = currentPermissionMode();
     renderModelControls();
-    $('composer-input').placeholder = chat && (chat.messages || []).length
+    $('composer-input').placeholder = asking() ? 'Ask about anything in AgentIde…' : chat && (chat.messages || []).length
       ? 'Reply to the agent…  (Enter to send, Shift+Enter for a new line)'
       : 'Describe what the agent should do…  (Enter to send, Shift+Enter for a new line)';
   }
@@ -1403,7 +1452,7 @@
   // ---------- project data ----------
   async function loadSteps() {
     const project = state.project;
-    if (!project) { state.steps = []; return; }
+    if (!project || asking()) { state.steps = []; return; }
     const steps = await call('listSteps', project);
     if (project !== state.project) return;
     state.steps = Array.isArray(steps) ? steps : [];
@@ -1418,14 +1467,14 @@
   function ensureSkillsForAgent() {
     const agent = currentAgent();
     if (!state.project) return;
-    if (agent !== state.skillsAgent) loadSkills();
+    if (agent !== state.skillsAgent && !asking()) loadSkills();
     else renderContext();
   }
 
   async function loadSkills() {
     const project = state.project;
     const agent = currentAgent() || pickDefaultAgent();
-    if (!project) { state.skills = []; return; }
+    if (!project || asking()) { state.skills = []; return; }
     const skills = await call('listSkills', project, agent);
     if (project !== state.project || agent !== currentAgent()) return;
     state.skills = Array.isArray(skills) ? skills : [];
@@ -1436,7 +1485,7 @@
   async function loadBeads() {
     const project = state.project;
     const token = state.projectToken;
-    if (!project) { state.beadsStatus = null; state.beads = []; return; }
+    if (!project || asking()) { state.beadsStatus = null; state.beads = []; return; }
     const status = await call('beadsStatus', project);
     if (token !== state.projectToken) return;
     state.beadsStatus = status || { cli: false, initialized: false };
@@ -1479,13 +1528,13 @@
 
   // ---------- status bar ----------
   function renderStatus() {
-    $('status-path').textContent = state.project ? shortPath(state.project) : 'No project';
-    $('status-path').title = state.project || '';
+    $('status-path').textContent = asking() ? 'All projects' : state.project ? shortPath(state.project) : 'No project';
+    $('status-path').title = asking() ? '' : state.project || '';
     const agent = currentAgent();
     const chosen = agent ? agentOptionsFor(agent) : { model: '', effort: '' };
     const extras = [chosen.model, chosen.effort && `effort ${chosen.effort}`].filter(Boolean).join(', ');
     $('status-agent').textContent = agent ? `Agent: ${agentLabel(agent)}${extras ? ` (${extras})` : ''}` : '';
-    $('status-permission').textContent = `Permissions: ${PERMISSIONS[currentPermissionMode()]}`;
+    $('status-permission').textContent = `Permissions: ${asking() ? 'Read only' : PERMISSIONS[currentPermissionMode()]}`;
     const cost = state.chatId ? state.costs.get(state.chatId) : undefined;
     const costEl = $('status-cost');
     costEl.hidden = typeof cost !== 'number';
@@ -1549,6 +1598,7 @@
 
   // ---------- wiring ----------
   function bind() {
+    $('ask').addEventListener('click', () => { if (asking()) newChat(); else openProject(state.assistant); });
     $('open-folder').addEventListener('click', openFolder);
     $('choose-folder-big').addEventListener('click', openFolder);
     $('new-chat').addEventListener('click', () => newChat());
@@ -1677,6 +1727,11 @@
       if (link) {
         e.preventDefault();
         const href = link.getAttribute('href');
+        if (/^agentide:/i.test(href)) {
+          const { pathname, searchParams } = new URL(href);
+          openIn(searchParams.get('project'), pathname, searchParams.get('id'));
+          return;
+        }
         if (/^https:\/\//i.test(href)) window.open(href, '_blank', 'noopener'); // main opens it in the browser
         else copyText(href, `Link copied: ${href}`);
         return;
@@ -1718,7 +1773,9 @@
     if (!api) { renderNoApi(); return; }
     loadUiPrefs();
     bind();
-    const [settings, agents] = await Promise.all([call('getSettings'), call('listAgents')]);
+    const [settings, agents, assistant] = await Promise.all([call('getSettings'), call('listAgents'), call('assistant')]);
+    if (assistant) state.assistant = assistant.path;
+    $('ask').hidden = !assistant;
     if (settings && typeof settings === 'object') state.settings = { ...state.settings, ...settings };
     state.agents = Array.isArray(agents) ? agents : [];
     state.draft.agent = pickDefaultAgent();

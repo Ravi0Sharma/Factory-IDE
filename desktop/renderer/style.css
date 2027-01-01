@@ -197,6 +197,12 @@ select.text-input { height: 30px; padding: 0 8px; }
   color: var(--muted);
 }
 .sidebar-action:hover { background: rgb(255 255 255 / .09); color: var(--text); }
+.sidebar-action.active { background: var(--accent); color: var(--text); }
+#open-folder { margin-top: 4px; }
+/* Ask AgentIde sees every project, so what belongs to one project is left out. */
+body.asking { --panel-w: 0px; }
+body.asking :is(.panel, #toggle-right, .project-nav, #factory-task),
+body.asking .composer-bar > :is(.pill-select, .context-button:not(#attach-image)) { display: none; }
 .sidebar-heading { display: flex; align-items: center; height: 24px; margin: 14px 0 4px; padding: 0 10px; }
 .sidebar-heading h2 { color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .sidebar-hint { padding: 4px 10px; color: var(--dim); font-size: 12px; }
@@ -425,6 +431,9 @@ body.right-collapsed .workspace-card { margin-right: 6px; }
   background: var(--muted);
   animation: blink 1s steps(1) infinite;
 }
+.proposal { display: grid; gap: 4px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); }
+.proposal .md { color: var(--muted); font-size: 12.5px; }
+.proposal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 @keyframes blink { 50% { opacity: 0; } }
 
 .msg.tool { margin: 0 0 6px; border-radius: var(--radius-md); color: var(--muted); font-size: 12px; }

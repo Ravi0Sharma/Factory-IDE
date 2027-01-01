@@ -12,7 +12,7 @@
   const QUOTE = /^\s{0,3}>\s?(.*)$/;
   const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-  const SAFE_URL = /^(https?:|mailto:)/i;
+  const SAFE_URL = /^(https?:|mailto:|agentide:)/i;
 
   function el(doc, tag, cls, text) {
     const node = doc.createElement(tag);

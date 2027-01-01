@@ -114,7 +114,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
   async function refresh() {
     const seq = ++generation;
     const p = state.project, id = state.chatId;
-    if (!p) { bar.hidden = true; return; }
+    if (!p || p === state.assistant) { bar.hidden = true; return; }
     const info = await call('factoryReport', p, id);
     if (generation !== seq || state.project !== p || state.chatId !== id) return;
     bar.hidden = !info;
