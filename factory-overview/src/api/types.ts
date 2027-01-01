@@ -1,4 +1,4 @@
-// What the AgentIde backend returns (desktop/src-tauri/src/factory/runs.rs, config.rs and store.rs).
+// What the AgentIde backend returns (desktop/src-tauri/src/chat/inbox.rs, desktop/src-tauri/src/factory/runs.rs, config.rs and store.rs).
 export type Station = 'triage' | 'plan' | 'build' | 'risk' | 'verify' | 'review' | 'human' | 'ready'
 export type RunState = 'running' | 'needs_you' | 'paused' | 'queued' | 'ready' | 'open'
 export type Risk = 'low' | 'medium' | 'high'
@@ -37,6 +37,20 @@ export type Run = {
   chats: RunChat[]
 }
 export type RunList = { active: boolean; mode: string | null; busy: boolean; queue: boolean; runs: Run[] }
+
+// Something an agent said that waits for the user (chat/inbox.rs). `text` is the reply without its question.
+export type Reply = {
+  chatId: string
+  messageId: string
+  title: string
+  agent: string
+  beadId: string | null
+  at: number
+  kind: 'ask' | 'todo' | 'reply' | 'error'
+  question: string | null
+  options: string[]
+  text: string
+}
 
 export type Criterion = string | { check?: string; name?: string }
 export type Report = {

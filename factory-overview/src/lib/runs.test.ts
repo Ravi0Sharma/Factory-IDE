@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Config, Run } from '@/api/types'
+import type { Config, Reply, Run } from '@/api/types'
 import { canvasSize, edgePath, nodePoint, toConfig } from '@/pages/blueprint/layout'
 import { dayKey, summarize } from '@/pages/metrics/summarize'
-import { decisionQueue, evidence, question } from './decisions'
+import { inbox, evidence, question } from './decisions'
 import { filterRuns, stations } from './stations'
 
 const now = new Date(2027, 0, 15, 12).getTime()
@@ -25,8 +25,14 @@ describe('decisions', () => {
   const waiting = (id: string) => run({ id, state: 'needs_you', stage: 'human', ask: { kind: 'change', chatId: 'c' } })
   it('puts postponed decisions last, in the order they were postponed', () => {
     const runs = [waiting('a'), run({ id: 'moving', state: 'running' }), waiting('b'), waiting('c')]
-    expect(decisionQueue(runs, []).map((r) => r.id)).toEqual(['a', 'b', 'c'])
-    expect(decisionQueue(runs, ['b', 'a', 'gone']).map((r) => r.id)).toEqual(['c', 'b', 'a'])
+    expect(inbox(runs, [], []).map((r) => r.id)).toEqual(['a', 'b', 'c'])
+    expect(inbox(runs, [], ['b', 'a', 'gone']).map((r) => r.id)).toEqual(['c', 'b', 'a'])
+  })
+  it('puts decisions and questions before replies to read', () => {
+    const reply = (messageId: string, kind: Reply['kind']): Reply => ({ chatId: 'c', messageId, title: '', agent: 'codex', beadId: null, at: now, kind, question: null, options: [], text: '' })
+    const replies = [reply('read', 'reply'), reply('broken', 'error'), reply('question', 'ask'), reply('hands', 'todo')]
+    expect(inbox([waiting('a')], replies, []).map((i) => i.id)).toEqual(['a', 'question', 'hands', 'read', 'broken'])
+    expect(inbox([waiting('a')], replies, ['a']).map((i) => i.id).at(-1)).toBe('a')
   })
   it('only asks for feedback when a no sends the change back', () => {
     const ask = (kind: Parameters<typeof question>[1]) => question(run({ stage: 'verify' }), kind)

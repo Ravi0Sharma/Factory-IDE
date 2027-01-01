@@ -1,4 +1,4 @@
-import type { AskKind, Report, Run } from '@/api/types'
+import type { AskKind, Reply, Report, Run } from '@/api/types'
 import { stationName } from './stations'
 
 type Question = { title: string; yes: string | null; no: string | null; feedback: boolean }
@@ -15,11 +15,18 @@ export function question(run: Run, kind: AskKind): Question {
   }
 }
 
-// Runs that wait for an answer. A run whose chats were deleted has nothing to answer in. Decisions put off with Later go last, in the order they were put off.
-export function decisionQueue(runs: Run[], later: string[]): Run[] {
-  const waiting = runs.filter((r) => r.state === 'needs_you' && r.ask)
-  const rank = (r: Run) => later.indexOf(r.id)
-  return [...waiting.filter((r) => rank(r) < 0), ...waiting.filter((r) => rank(r) >= 0).sort((a, b) => rank(a) - rank(b))]
+export type Item = { id: string; run: Run; reply?: undefined } | { id: string; run?: undefined; reply: Reply }
+
+// Everything that waits for the user: decisions on runs, then questions, then replies to read.
+// A run whose chats were deleted has nothing to answer in. What was put off with Later goes last, in the order it was put off.
+export function inbox(runs: Run[], replies: Reply[], later: string[]): Item[] {
+  const asks = (r: Reply) => r.kind === 'ask' || r.kind === 'todo'
+  const items: Item[] = [
+    ...runs.filter((r) => r.state === 'needs_you' && r.ask).map((run) => ({ id: run.id, run })),
+    ...[...replies.filter(asks), ...replies.filter((r) => !asks(r))].map((reply) => ({ id: reply.messageId, reply })),
+  ]
+  const rank = (i: Item) => later.indexOf(i.id)
+  return [...items.filter((i) => rank(i) < 0), ...items.filter((i) => rank(i) >= 0).sort((a, b) => rank(a) - rank(b))]
 }
 
 // The evidence worth a glance before answering. Logs and diffs stay on the run page.

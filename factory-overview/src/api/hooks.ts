@@ -2,7 +2,7 @@ import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { call, host, onChange } from './host'
 import { errorToast } from '@/components/ui'
-import type { Config, Factory, Report, Run, RunAsk, RunList, Skill, Step } from './types'
+import type { Config, Factory, Reply, Report, Run, RunAsk, RunList, Skill, Step } from './types'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
 onChange(() => void queryClient.invalidateQueries())
@@ -23,6 +23,7 @@ function useProjectQuery<T>(key: unknown[], read: (project: string) => Promise<T
 export const useRuns = () => useProjectQuery(['runs'], (p) => call<RunList>('listRuns', p), {
   refetchInterval: (data) => (data?.busy || data?.queue || data?.runs.some((r) => r.state === 'running') ? 10_000 : false),
 })
+export const useReplies = () => useProjectQuery(['replies'], (p) => call<{ replies: Reply[] }>('listReplies', p))
 export const useReport = (chatId: string | null | undefined) =>
   useProjectQuery(['report', chatId], (p) => call<Report | null>('factoryReport', p, chatId), { enabled: !!chatId })
 export const useFactory = () => useProjectQuery(['factory'], (p) => call<Factory>('getFactory', p))
@@ -42,6 +43,17 @@ export function useAnswer() {
       if (ask.kind === 'build' || ask.kind === 'contract') return call('decideBuild', project!, ask.chatId, yes)
       return call('factoryAction', project!, ask.chatId, yes ? run.stage : 'reject', { version, feedback })
     },
+    onError: (error) => errorToast('Your answer did not go through', error.message),
+    onSettled: changed,
+  })
+}
+
+// Text goes back to the chat as the next message. Without text the reply is only marked as read.
+export function useAnswerReply() {
+  const project = useProject()
+  return useMutation({
+    mutationFn: ({ reply, text }: { reply: Reply; text?: string }) =>
+      text ? call('sendMessage', project!, reply.chatId, text) : call('readReply', project!, reply.chatId, reply.messageId, true),
     onError: (error) => errorToast('Your answer did not go through', error.message),
     onSettled: changed,
   })
