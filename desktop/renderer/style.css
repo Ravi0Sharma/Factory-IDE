@@ -762,6 +762,7 @@ body.right-collapsed .workspace-card { margin-right: 6px; }
 #settings-nav h2:not(:first-child) { margin-top: 18px; }
 .settings-body { overflow-y: auto; padding: 22px max(24px, calc((100% - 720px) / 2)) 40px; }
 .settings-body h1 { margin-bottom: 14px; font-size: 17px; font-weight: 600; }
+.settings-body h2 { margin-top: 22px; font-size: 14px; font-weight: 600; }
 .settings-body > section > header { display: flex; justify-content: space-between; align-items: start; }
 .settings-body .panel-note { margin-block: 6px; }
 .setting { display: flex; align-items: center; gap: 20px; padding: 12px 0; border-bottom: 1px solid var(--border); }

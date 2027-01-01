@@ -85,6 +85,7 @@ window.createSettings = ({ state, $, h, icon, call, toast, armConfirm, permissio
     window.renderSkillReviews($('skill-reviews'), { state, agent, call, loadSkills: skillsChanged });
     const file = state.agents.find((a) => a.id === agent)?.instructionFile || 'AGENTS.md';
     $('skills-instruction').replaceChildren('Checked skills get a short line in ', h('code', { text: file }), ` (${agentLabel(agent)}).`);
+    renderStarters();
     const list = $('skill-list');
     if (!skills.length) {
       list.replaceChildren(h('li', { class: 'panel-empty', text: 'No saved skills. Upload .md files to add some.' }));
@@ -124,6 +125,28 @@ window.createSettings = ({ state, $, h, icon, call, toast, armConfirm, permissio
     if (notes.length) notes.forEach((n) => toast(n, n.startsWith('Skipped ') ? 'error' : ''));
     else if (added.length) toast(`Added ${added.length} skill${added.length === 1 ? '' : 's'}.`);
     await skillsChanged();
+  }
+
+  async function renderStarters(add) {
+    const project = state.project;
+    const wanted = agent;
+    const rows = await call('starterSkills', project, wanted, add);
+    if (!rows || project !== state.project || wanted !== agent) return false;
+    const label = { active: 'Added', draft: 'In review' };
+    $('starter-skills').replaceChildren(...rows.map((skill) => {
+      const button = h('button', { type: 'button', class: 'ghost small', text: label[skill.state] || 'Add', disabled: !!skill.state,
+        'aria-label': `${label[skill.state] || 'Add'} ${skill.name}`,
+        onclick: async () => {
+          button.disabled = true;
+          if (!await renderStarters(skill.id)) { button.disabled = false; return; }
+          toast(`Review ${skill.name} before activation.`);
+          await skillsChanged();
+        } });
+      const step = state.steps.find((s) => s.id === skill.station)?.name || 'Chat';
+      return h('div', { class: 'setting', dataset: { starter: skill.id } },
+        h('span', { class: 'setting-text' }, h('strong', { text: `${skill.name} · ${step}` }), h('small', { text: skill.description })), button);
+    }));
+    return true;
   }
 
   async function removeSkill(skill) {
