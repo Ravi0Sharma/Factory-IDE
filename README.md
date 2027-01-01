@@ -2,22 +2,24 @@
 
 Factory-IDE is a Desktop IDE with Factory Lines and a task Board.
 
-## Board
+## How it fits together
 
+- A **project** is one folder and has one **factory**: the pipeline in `.agentide/factory.json`.
+- A **task** is a Beads issue. A **run** is the work on a task, or on a chat with an approved contract. A **chat** is the conversation in a run.
 
+Each project has these pages in the sidebar:
 
-Tasks move through **Intake**, **Triage**, **In Progress**, **Review** and **Ready**. Open a card to continue in chat. **Factory** opens the project's Factory Line.
+| Page | Shows |
+|---|---|
+| **Home** | Runs that need you, have paused, are moving or became ready this week. |
+| **Board** | Runs and tasks by stage: Intake, Triage, Plan, Build, Verify, Review, Ready. |
+| **Runs** | Every run with its stage, state, checks, changes and cost. |
+| **Metrics** | Runs, time to ready, checks and cost, counted from the project's own runs. |
+| **Factory** | The pipeline as a diagram. Edit stations, rules and checks, try them on files, then approve them. |
 
-## Factory Line
+The panel next to a chat shows its run, task, other chats, skills and context. **Settings** holds the app's agents and permissions, and the project's skills, memory, tasks and shell output.
 
-
-
-Saved in `.agentide/factory.json` in the project folder.
-
-- **Project preset** gives a starting point.
-- **Paths** set the risk level per file. Uncovered files count as High.
-- **Workflow** sets run mode, when Review runs, checks and budgets.
-- **Station list** shows the stations in order. **Edit graph** shows them as a graph.
+Cards that belong to a factory run move with the run. Other cards can be dragged. Blocked, deferred and scrapped tasks are under **Off the board**.
 
 ## The steps
 
@@ -34,9 +36,11 @@ Saved in `.agentide/factory.json` in the project folder.
 - **Harness Engineering** controls tools, write access and budgets. Repeated failures pause the work.
 - **Graph Engineering** connects the stations. Graphify maps code dependencies and the run graph picks the next step.
 
-## Factory overview
+## Code
 
-**Factory overview** in the project sidebar, or the factory icon in the title bar, opens the view-only AgentIde factory in the workspace, next to the Board and chats: Blueprint, Runs, Metrics, Workers, Automations, Scorers, Self-improvement, Benchmarks and settings, with generated data. The source is in `factory-overview/` (React + Vite). `npm start` in `desktop/` builds it into `desktop/renderer/factory-overview/`. Run `npm run dev` in `factory-overview/` to work on it in a browser.
+`desktop/src-tauri` is the Rust core and `desktop/renderer` the window. Home, Runs, Metrics and Factory are a React app in `factory-overview/`, which `npm start` in `desktop/` builds and shows in a frame. They read the same project data as the Board.
+
+The generated demo data those pages used to show is saved in [docs/synthetic-data.md](docs/synthetic-data.md).
 
 ## Tools
 
