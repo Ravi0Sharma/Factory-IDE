@@ -1,7 +1,8 @@
 // Checks the parsed CSV series and the range maths against the numbers in docs/SPEC.md (Metrics, Mätserier).
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import {
   buckets, change, chartPoints, days, matchPreset, parseRange, presetRange, previousRange, prsOpenedDaily, scorerEvaluations, totals, weekly,
+  type Totals,
 } from '@/data/metrics'
 
 const TODAY = '2026-11-01'
@@ -38,18 +39,22 @@ describe('date ranges', () => {
     expect(matchPreset({ from: '2026-10-02', to: TODAY }, TODAY)).toBe('30d')
     expect(matchPreset({ from: '2026-10-03', to: TODAY }, TODAY)).toBeNull()
   })
-  it('previous period has the same length', () => {
-    expect(previousRange({ from: '2026-10-01', to: '2026-10-10' })).toEqual({ from: '2026-09-21', to: '2026-09-30' })
+  it('previous period has the same length', async () => {
+    expect(await previousRange({ from: '2026-10-01', to: '2026-10-10' })).toEqual({ from: '2026-09-21', to: '2026-09-30' })
   })
-  it('buckets by week above 31 days and by day below', () => {
-    expect(buckets(r90)).toHaveLength(13)
-    expect(buckets(presetRange('30d', TODAY))).toHaveLength(31)
+  it('buckets by week above 31 days and by day below', async () => {
+    expect(await buckets(r90)).toHaveLength(13)
+    expect(await buckets(presetRange('30d', TODAY))).toHaveLength(31)
   })
 })
 
 describe('headline numbers for Last 90 days', () => {
-  const t = totals(r90, none)
-  const prev = totals(previousRange(r90), none)
+  let t: Totals
+  let prev: Totals
+  beforeAll(async () => {
+    t = await totals(r90, none)
+    prev = await totals(await previousRange(r90), none)
+  })
   it('Spend tab', () => {
     expect(Math.round(t.total)).toBe(7559)
     expect(Math.round(t.inference)).toBe(5476)
@@ -88,10 +93,10 @@ describe('headline numbers for Last 90 days', () => {
   it('Autonomy tab', () => {
     expect(t.touchpoints!.toFixed(1)).toBe('1.4')
   })
-  it('filters scale the numbers', () => {
-    const one = totals(r90, { users: ['maya'], automations: [] })
+  it('filters scale the numbers', async () => {
+    const one = await totals(r90, { users: ['maya'], automations: [] })
     expect(one.total).toBeLessThan(t.total)
-    expect(chartPoints(r90, none)).toHaveLength(13)
-    expect(totals({ from: '2026-01-01', to: '2026-01-31' }, none).total).toBe(0)
+    expect(await chartPoints(r90, none)).toHaveLength(13)
+    expect((await totals({ from: '2026-01-01', to: '2026-01-31' }, none)).total).toBe(0)
   })
 })
