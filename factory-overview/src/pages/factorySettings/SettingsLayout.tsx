@@ -4,7 +4,8 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { IconButton } from '@/components/ui'
-import { factorySections, searchSections } from '@/data/b-settings'
+import { useOverview } from '@/api/overview'
+import { factorySections, type Section } from '@/data/b-settings'
 import { cn } from '@/lib/cn'
 import { useQueryParam } from '@/lib/url'
 import { paths } from '@/shell/paths'
@@ -12,7 +13,7 @@ import { useSetParams } from '@/pages/runs/useSetParams'
 
 export function SettingsLayout({ active, children }: { active: string; children: ReactNode }) {
   const [q] = useQueryParam('q', '')
-  const visible = searchSections(factorySections, q)
+  const visible = useOverview<Section[]>('settings.sections', { list: 'factory', query: q }).data ?? factorySections
   return (
     <div className="flex min-h-full">
       <nav aria-label="Factory settings sections" className="w-56 shrink-0 px-3 pt-2">
