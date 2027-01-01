@@ -5,7 +5,7 @@ import type { Run, RunState } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { shortAgo, usd } from '@/lib/format'
 import { agentName, stateColor, stateName, stationName } from '@/lib/stations'
-import { Button, RunningPixels, Skeleton } from './ui'
+import { Button, Pill, RunningPixels, Skeleton } from './ui'
 
 export function StateBadge({ state }: { state: RunState }) {
   return (
@@ -29,7 +29,7 @@ export function RunRow({ run, now }: { run: Run; now: number }) {
       <button onClick={() => navigate(`/runs/${encodeURIComponent(run.id)}`)}
         className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-surface md:grid-cols-[minmax(0,1fr)_110px_100px_100px_64px_44px]">
         <span className="min-w-0">
-          <span className="block truncate font-medium">{run.title}</span>
+          <span className="flex items-center gap-2"><span className="truncate font-medium">{run.title}</span>{run.outcome?.state === 'reworked' && <Pill tone="yellow">Reworked</Pill>}</span>
           <span className="block truncate text-xs text-fg-3">{run.reason || run.beadId || run.goal || 'No task linked'}</span>
         </span>
         <span className="hidden truncate text-xs text-fg-2 md:block">{stationName[run.stage]}</span>
