@@ -14,6 +14,7 @@ Each project has these pages in the sidebar:
 | **Home** | One thing at a time that needs you: a decision, a question or a new reply. Then runs that have paused, are moving or became ready this week. |
 | **Board** | Runs and tasks by stage: Intake, Triage, Plan, Build, Verify, Review, Ready. |
 | **Runs** | Every run with its stage, state, checks, changes and cost. |
+| **Dependencies** | Which folders and files use which, kept up to date. Changed files and the files that use them are marked. |
 | **Metrics** | Runs, time to ready, checks and cost, counted from the project's own runs. |
 | **Factory** | The pipeline as a diagram. Edit stations, rules and checks, try them on files, then approve them. |
 
@@ -38,7 +39,7 @@ Cards that belong to a factory run move with the run. Other cards can be dragged
 
 ## Code
 
-`desktop/src-tauri` is the Rust core and `desktop/renderer` the window. Home, Runs, Metrics and Factory are a React app in `factory-overview/`, which `npm start` in `desktop/` builds and shows in a frame. They read the same project data as the Board.
+`desktop/src-tauri` is the Rust core and `desktop/renderer` the window. Home, Runs, Dependencies, Metrics and Factory are a React app in `factory-overview/`, which `npm start` in `desktop/` builds and shows in a frame. They read the same project data as the Board.
 
 The generated demo data those pages used to show is saved in [docs/synthetic-data.md](docs/synthetic-data.md).
 
@@ -48,6 +49,8 @@ The generated demo data those pages used to show is saved in [docs/synthetic-dat
 - **Obsidian** – stores decisions and lessons in the Context Lake.
 - **tmux** – runs the terminal sessions.
 - **rtk** – shortens terminal output.
+- **Graphify** (optional) – shows how code is connected. Install it with `uv tool install graphifyy`. The graph is then built when a project is opened, locally and without a model, in `graphify-out/`, which stays out of Git. It follows the code after chat turns and factory builds, and while the **Dependencies** page is open. That page shows which folders and files use which, what has changed since the last commit and which files use something that changed. Without a graph, agents use plain search.
+
 ## Checks before skills
 
 What a program can decide is a check in `factory.json`. A new factory picks up the `lint`, `typecheck`, `check`, `fmt` and `format` scripts in `package.json`, as long as they end by themselves and change no files. A skill only describes a way of working.
