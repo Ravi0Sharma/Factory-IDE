@@ -4,8 +4,8 @@ import { MergedPill } from '@/components/run'
 import { Avatar } from '@/components/ui'
 import { PRODUCT, automations, factory } from '@/data/factory'
 import {
-  agentHourShare, automationShare, backgroundSpend, change, chartPoints, costPerPrByAutomation, costPerPrByUser, mostExpensivePrs,
-  spendByHarness, spendByModel, type ChartPoint, type MetricFilters, type Range, type ScorerName, type Totals,
+  agentHourShare, backgroundSpend, change, costPerPrByAutomation, costPerPrByUser, mostExpensivePrs,
+  spendByHarness, spendByModel, type ChartPoint, type MetricFilters, type MetricsView, type Range, type ScorerName,
 } from '@/data/metrics'
 import { person } from '@/data/people'
 import { topLevelRuns } from '@/data/runs'
@@ -14,7 +14,7 @@ import { paths } from '@/shell/paths'
 import { BarList, MetricChart, Sparkline, chartColors, palette, type Series } from './Chart'
 import { ChartCard, StatCard } from './parts'
 
-export type TabData = { range: Range; filters: MetricFilters; cur: Totals; prev: Totals; points: ChartPoint[]; daily: ChartPoint[]; weeklyPts: ChartPoint[]; weekly: boolean }
+export type TabData = MetricsView & { range: Range; filters: MetricFilters }
 
 // 90-day reference totals that the leaderboards in the spec were read from.
 const REF = { total: 7558.94, inference: 5475.77, costPerPr: 17.93 }
@@ -36,9 +36,9 @@ export function SpendTab({ d }: { d: TabData }) {
   const empty = cur.total === 0
   const ratio = cur.total / REF.total
   const selectedAutomations = d.filters.automations.length ? automations.filter((a) => d.filters.automations.includes(a.id)) : automations
-  const byAutomation = chartPoints(d.range, { users: d.filters.users, automations: [] }, d.weekly ? 'week' : 'day').map((p) => {
+  const byAutomation = d.spendByAutomation.map((p) => {
     const row: ChartPoint = { date: p.date }
-    for (const a of selectedAutomations) row[a.id] = (p.total as number) * automationShare[a.id]
+    for (const a of selectedAutomations) row[a.id] = p[a.id] ?? 0
     return row
   })
   const autoSeries: Series[] = selectedAutomations.map((a) => ({ key: a.id, label: a.name, color: palette[automations.indexOf(a)] }))
