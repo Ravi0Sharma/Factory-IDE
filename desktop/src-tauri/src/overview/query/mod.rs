@@ -6,6 +6,7 @@ use serde_json::Value;
 
 mod benchmarks;
 mod metrics;
+mod pages;
 mod run_logs;
 mod runs;
 
@@ -18,6 +19,14 @@ pub fn query(method: &str, args: &Value) -> Result<Value> {
         "benchmarks.run" => benchmarks::run(&required(args)?),
         "benchmarks.sort" => benchmarks::sort(&required(args)?),
         "benchmarks.statuses" => benchmarks::statuses(&required(args)?),
+        "inbox.entries" => pages::inbox(&required(args)?),
+        "inbox.counts" => pages::inbox_counts(),
+        "scorers.view" => pages::scorer(&required(args)?),
+        "settings.compute" => Ok(pages::compute(&parse(args)?)),
+        "settings.teamCompute" => Ok(pages::team_compute()),
+        "settings.sections" => pages::sections(&required(args)?),
+        "destinations.resolve" => Ok(pages::destination(&parse(args)?)),
+        "definition.tree" => Ok(pages::tree(&parse(args)?)),
         "runLogs.build" => run_logs::build(&required(args)?),
         "metrics.view"
         | "metrics.totals"
