@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod drive;
+
 use agentide::{Core, Desktop, factory};
 use anyhow::{Context, Result, ensure};
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
@@ -87,6 +89,25 @@ async fn ide(
 }
 
 struct Smoke(bool);
+/// A picture of the window as proof, when a run asked for that.
+#[tauri::command]
+async fn smoke_picture(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Smoke>,
+    name: String,
+) -> Result<(), String> {
+    let Some(folder) = std::env::var_os("AGENTIDE_PROOF").filter(|_| state.0) else {
+        return Ok(());
+    };
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Invalid name.".into());
+    }
+    let file = Path::new(&folder).join(format!("{name}.png"));
+    tauri::async_runtime::spawn_blocking(move || drive::picture(&window, &file))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
 #[tauri::command]
 fn smoke_result(app: AppHandle, state: tauri::State<'_, Smoke>, error: Option<String>) {
     if state.0 {
@@ -165,7 +186,16 @@ fn main() -> Result<()> {
     let mode = args.next();
     let smoke = mode.as_deref() == Some(std::ffi::OsStr::new("--smoke"));
     let scratch = smoke.then(tempfile::tempdir).transpose()?;
-    let dir = if let Some(tmp) = &scratch {
+    let driver = if mode.as_deref() == Some(std::ffi::OsStr::new("--drive")) {
+        let dir = args.next().context("Specify a folder for the driver.")?;
+        let project = args.next().map(PathBuf::from);
+        Some(Arc::new(drive::Driver::new(Path::new(&dir), project)?))
+    } else {
+        None
+    };
+    let dir = if let Some(driver) = &driver {
+        driver.profile()
+    } else if let Some(tmp) = &scratch {
         tmp.path().join("profile")
     } else if let Some(profile) = std::env::var_os("AGENTIDE_USER_DATA").filter(|p| !p.is_empty()) {
         std::path::absolute(profile)?
@@ -198,11 +228,31 @@ fn main() -> Result<()> {
         .context("AgentIde is already using this profile.")?;
     let app = tauri::Builder::default()
         .manage(Smoke(smoke))
+        .manage(drive::Answers::default())
         .menu(menu)
         .on_menu_event(menu_action)
-        .invoke_handler(tauri::generate_handler![ide, smoke_result])
+        .invoke_handler(tauri::generate_handler![
+            ide,
+            smoke_result,
+            smoke_picture,
+            drive::drive_result
+        ])
         .setup(move |app| {
-            let core = Core::with_desktop(dir.clone(), Arc::new(Native(app.handle().clone())));
+            let native = Native(app.handle().clone());
+            let core = Core::with_desktop(
+                dir.clone(),
+                match &driver {
+                    Some(driver) => Arc::new(drive::Quiet(native, driver.clone())),
+                    None => Arc::new(native),
+                },
+            );
+            if let Some(driver) = &driver {
+                core.store
+                    .add_project(driver.project.to_str().context("Invalid project path.")?)?;
+                // Stays out of the way of whoever is using the computer.
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             if smoke {
                 let p = dir.join("Demo åäö");
                 fs::create_dir(&p)?;
@@ -215,6 +265,14 @@ fn main() -> Result<()> {
                     std::thread::sleep(Duration::from_secs(45));
                     eprintln!("Tauri renderer timed out");
                     handle.exit(2);
+                });
+            }
+            if !smoke && driver.is_none() {
+                let core = core.clone();
+                std::thread::spawn(move || {
+                    for project in core.store.list_projects().unwrap_or_default() {
+                        factory::resume(&core, project["path"].as_str().unwrap_or(""));
+                    }
                 });
             }
             app.manage(core);
@@ -230,7 +288,15 @@ fn main() -> Result<()> {
             if smoke {
                 builder = builder.initialization_script(include_str!("../tests/smoke.js"));
             }
-            builder.build()?;
+            if driver.is_some() {
+                builder = builder
+                    .focused(false)
+                    .initialization_script(include_str!("drive.js"));
+            }
+            let window = builder.build()?;
+            if let Some(driver) = driver.clone() {
+                std::thread::spawn(move || driver.run(&window));
+            }
             Ok(())
         })
         .build(tauri::generate_context!())?;

@@ -10,7 +10,7 @@ window.addEventListener('load', async () => {
       check(!row?.error, method + ' ' + row?.error);
       return row;
     };
-    check(Object.keys(api).length === 57, 'Missing API methods');
+    check(Object.keys(api).length === 59, 'Missing API methods');
     const [project] = await call('listProjects');
     const p = project.path;
     check(project.name === 'Demo åäö', 'Unexpected profile');
@@ -48,8 +48,11 @@ window.addEventListener('load', async () => {
     const press = async label => (await waitFor('Page button ' + label, () =>
       [...page().querySelectorAll('button, [role=radio], a')].find(b => b.innerText.trim() === label && !b.disabled))).click();
 
+    // Kept when a run asks for proof. Otherwise this does nothing.
+    const picture = name => window.__TAURI__.core.invoke('smoke_picture', { name });
     check(shown() === 'page' && active('home'), 'A project should open on Home, not ' + shown());
     await text('No runs yet');
+    await picture('home');
     nav('runs');
     await waitFor('Runs page', () => page().location.hash === '#/runs' && active('runs'));
     nav('dependencies');
@@ -64,6 +67,7 @@ window.addEventListener('load', async () => {
     await waitFor('Metrics page', () => page().location.hash === '#/metrics' && active('metrics'));
     nav('factory');
     await waitFor('Eight stations', () => page().querySelectorAll('[data-interactive]').length === 8);
+    await picture('factory');
     await press('Approve');
     await press('Try');
     await waitFor('Low risk', () => page().querySelector('[data-risk=low]'));
@@ -121,6 +125,7 @@ window.addEventListener('load', async () => {
     await waitFor('Chat context', () => document.querySelectorAll('#run-panel .context-section').length >= 3);
     window.agentIdeHost.askAbout('About this: ');
     check(document.querySelector('#composer-input').value === 'About this: ', 'Ask about did not fill the message box');
+    await picture('chat');
     check(document.querySelector('#title-project')?.textContent === project.name, 'A page replaced the window');
     await finish(null);
   } catch (error) {

@@ -14,9 +14,13 @@ version = "0.5.0"
 dependencies = [
  "anyhow",
  "base64 0.21.7",
+ "block2",
  "chrono",
  "dirs 6.0.0",
  "libc",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "open",
  "parking_lot",
  "regex",
