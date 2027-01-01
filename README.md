@@ -41,6 +41,14 @@ Cards that belong to a factory run move with the run. Other cards can be dragged
 
 Fixed rules pick the roles from what actually changed, without asking a model. At High risk they join by themselves, up to two roles per run. Otherwise the decision card suggests them and you choose. You can also add them in the contract. Each role starts in a fresh session and only reads. Together they give one answer, so Build gets one list to fix. Reviews have their own token limit under **Factory → Rules**, and **Metrics** shows what each role finds and costs.
 
+## After Ready
+
+AgentIde does not commit. It reads Git to find the commit a run ended up in, and then follows the change for 7 days:
+
+- **Held up** – nothing happened to it.
+- **Reworked** – the run was reopened, the commit was reverted, or at least half of its files changed again.
+- **Pending** – it is not committed yet, or the 7 days have not passed.
+
 ## How AgentIde steers the work
 
 - **Context Engineering** pulls in relevant rules, skills and decisions. Handoff is prepared at 40 % and the session switches at 50 %.
