@@ -43,7 +43,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
       field('Acceptance criteria · one per line', evidence),
       note('Use @checkName for automated evidence. Other criteria need your sign-off. Project limits still apply.'),
       h('div', { class: 'task-fields' }, field('Minutes', minutes), field('Tokens', tokens), field('Repairs', retries)),
-      note('Factory requests read-only agent sessions and applies scoped text edits. CLI enforcement varies. Approved checks run in a temporary project copy.'),
+      note('Runs use read-only agent sessions and apply scoped text edits. CLI enforcement varies. Approved checks run in a temporary project copy.'),
       submit);
     form.onsubmit = async e => {
       e.preventDefault();
@@ -59,7 +59,7 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
         done_when: evidence.value.split('\n').map(s => s.trim()).filter(Boolean).map(s => s.startsWith('@') ? { check: s.slice(1) } : s),
         budget: { max_minutes: minutes.valueAsNumber, max_tokens: tokens.valueAsNumber, max_retries: retries.valueAsNumber } });
     };
-    show(info.mode + ' · Task contract', form);
+    show('Run contract', form);
   }
 
   function report(info, p, id) {
@@ -84,7 +84,12 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
       h('details', {}, h('summary', { text: 'Run history' }), h('pre', { text: JSON.stringify(run.history, null, 2) }))];
     if (decision.next === 'human' && !info.busy) entries.push(button('Approve this change and its criteria',
       () => action(p, id, 'human', { version: run.version }), true));
-    show('Factory report · ' + (assessment?.risk || run.station), ...entries.filter(Boolean));
+    show('Run report · ' + (assessment?.risk || run.station), ...entries.filter(Boolean));
+  }
+  async function openContract() {
+    const p = state.project, id = state.chatId;
+    const info = await call('factoryReport', p, id);
+    if (info && p === state.project && id === state.chatId) edit(info, p, id);
   }
   async function refresh() {
     const seq = ++generation;
@@ -95,22 +100,23 @@ window.createFactoryTask = ({ state, h, $, call, refreshOpenChat, openChat, load
     bar.hidden = !info;
     if (!info) return;
     const { run, pending, decision, next } = info;
-    const status = [info.mode, pending || (decision?.ready ? 'Ready' : run?.assessment?.risk || next)].filter(Boolean).join(' · ');
+    const status = !run && !pending ? 'No contract yet' : ['Run', pending || (decision?.ready ? 'Ready' : run?.assessment?.risk ? run.assessment.risk + ' risk' : next)].filter(Boolean).join(' · ');
     const nodes = [h('span', { text: status, title: decision?.reason || status })];
     if (info.chatId && info.chatId !== id) nodes.push(button('Open task chat', () => openChat(info.chatId)));
     else {
-      if (!info.busy) nodes.push(button('Task contract', () => edit(info, p, id)));
+      if (!info.busy) nodes.push(button('Contract', () => edit(info, p, id)));
       if (run) nodes.push(button(decision.next === 'human' ? 'Review & decide' : 'Report', () => report(info, p, id)));
-      if (info.busy) nodes.push(button('Stop Factory', () => call('factoryStop', p)));
+      if (info.busy) nodes.push(button('Stop run', () => call('factoryStop', p)));
       else if (!info.queued && ['plan', 'build', 'risk', 'verify', 'review'].includes(next) && !pending && decision?.next) {
         nodes.push(button('Continue · ' + next, () => action(p, id, next), true));
       }
     }
     if (info.mode === 'Autonomous') nodes.push(button(info.queue ? 'Pause queue' : 'Start queue', async () => {
-      await call('factoryQueue', p, !info.queue); refresh();
+      await call('factoryQueue', p, !info.queue);
+      await loadChats();
+      refresh();
     }));
     bar.replaceChildren(...nodes);
   }
-  window.addEventListener('factory-update', () => { refresh(); loadBeads(); });
-  return { refresh, reset() { dialog.close(); bar.hidden = true; generation++; } };
+  return { refresh, openContract, reset() { dialog.close(); bar.hidden = true; generation++; } };
 };
