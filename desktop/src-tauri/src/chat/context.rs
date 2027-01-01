@@ -94,15 +94,18 @@ pub fn observe(event: &Value, stats: &mut Stats) {
     }
     if matches!(string(&event["type"]), "turn.completed" | "result") {
         let usage = event.get("usage").unwrap_or(&event["stats"]);
+        // What is read again from the cache costs a fraction, and an agent reads all of it at every step. Codex and Gemini count it as input.
+        let cached = count(&usage["cached_input_tokens"])
+            .or_else(|| count(&usage["cached"]))
+            .unwrap_or_default();
         if let Some(cost) = count(&usage["total_tokens"]).or_else(|| {
             Some(
                 count(&usage["input_tokens"])?
                     + count(&usage["output_tokens"])?
-                    + count(&usage["cache_read_input_tokens"]).unwrap_or_default()
                     + count(&usage["cache_creation_input_tokens"]).unwrap_or_default(),
             )
         }) {
-            stats.cost = Some(cost);
+            stats.cost = Some(cost.saturating_sub(cached));
         }
     }
 }

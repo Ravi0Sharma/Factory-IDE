@@ -21,7 +21,7 @@ window.renderContextMeter = (root, { state, call, refreshOpenChat }) => {
   note('Prepare at 40% · Switch before 50%. CLI usage may only be available between turns. Unknown usage triggers handoff at a milestone.');
   if (c.reason || c.lastChange) note(c.reason || c.lastChange);
   if (c.breakdown) note('Estimated input · ' + Object.entries(c.breakdown).map(([k, v]) => k + ' ' + v).join(' · '));
-  if (c.turnTokens) note('Last turn · ' + c.turnTokens + ' tokens' + (c.measuredCost ? '' : ' (estimated)'));
+  if (c.turnTokens) note('Last turn · ' + c.turnTokens + ' new tokens' + (c.measuredCost ? '' : ' (estimated)'));
   for (const source of c.sources || []) note(source.name + ' · ' + source.why);
   const dump = document.createElement('pre');
   dump.textContent = JSON.stringify(c.handoff || {}, null, 2);
