@@ -50,6 +50,7 @@
     chart: svg('<path d="M4 20V4M4 20h16M9 16v-5M13.5 16V7M18 16v-3"/>'),
     settings: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
     plan: svg('<path d="M9 5h10M9 12h10M9 19h10"/><path d="M4 5h.01M4 12h.01M4 19h.01" stroke-width="3"/>'),
+    graph: svg('<rect x="3" y="4" width="6" height="6" rx="1"/><rect x="3" y="14" width="6" height="6" rx="1"/><rect x="15" y="9" width="6" height="6" rx="1"/><path d="M9 7h3v10H9M12 12h3"/>'),
     factory: svg('<path d="M3 20V10l5 3V10l5 3V6h3l1-3h2l1 3v14Z"/><path d="M7 17h2m3 0h2"/>'),
   };
 
@@ -103,7 +104,7 @@
     projects: [],
     project: null,
     projectToken: 0,
-    view: 'chat', // 'chat', 'board', 'page' (the frame with Home, Runs, Metrics and Factory) or 'settings'
+    view: 'chat', // 'chat', 'board', 'page' (the frame with Home, Runs, Dependencies, Metrics and Factory) or 'settings'
     page: '/home', // the frame's route
     runs: { active: false, runs: [] },
     replies: [], // what agents said that the user has not read or answered
@@ -136,7 +137,7 @@
     agentOptionsFor, saveSettings, saveAgentOption, initBeads, reloadSkills: loadSkills });
 
   // ---------- navigation ----------
-  const PAGES = ['home', 'runs', 'metrics', 'factory'];
+  const PAGES = ['home', 'runs', 'dependencies', 'metrics', 'factory'];
 
   function setView(view) {
     state.view = state.project || view === 'settings' ? view : 'chat';
@@ -536,6 +537,7 @@
     const saved = await call('saveSettings', { lastProject: path });
     if (saved && typeof saved === 'object') state.settings = { ...state.settings, ...saved };
     if (token !== state.projectToken) return;
+    window.agentIde.buildGraph(path); // in the background; the Dependencies page says why if it cannot be built
     await Promise.all([loadChats(), loadSteps(), loadSkills(), loadBeads()]);
     if (token !== state.projectToken) return;
     renderAll();
