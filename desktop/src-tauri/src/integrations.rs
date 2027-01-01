@@ -109,6 +109,8 @@ fn hook(p: &str, a: &str, install: bool) -> Result<&'static str> {
     }
     Ok("Available")
 }
+/// Graphify's own folder. Its content is derived from the code, so the factory does not count it as a change.
+pub const GRAPH: &str = "graphify-out";
 pub fn install(p: &str, a: &str) -> Result<()> {
     ensure!(probe(p), "Install or upgrade rtk first.");
     hook(p, a, true)?;

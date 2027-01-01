@@ -233,6 +233,19 @@ fn validate_all_edits_before_writes_and_graph_is_advisory() {
     );
 }
 #[test]
+fn code_graph_is_not_a_change_and_cannot_be_edited() {
+    let p = project();
+    let root = p.path();
+    file(root, "a.js", "a");
+    let before = inventory::scan(root);
+    file(root, "graphify-out/graph.json", "{}");
+    assert_eq!(before["version"], inventory::scan(root)["version"]);
+    let contract = json!({"scope":["**"],"protected":[]});
+    assert!(!policy::can_write(&contract, "graphify-out/graph.json"));
+    let reply = "```json\n{\"edits\":[{\"path\":\"graphify-out/graph.json\",\"before\":\"{}\",\"after\":\"[]\"}]}\n```";
+    assert!(edits::apply(root, &contract, reply).is_err());
+}
+#[test]
 fn graph_follows_rust_and_python_imports() {
     let p = project();
     let root = p.path();

@@ -214,7 +214,10 @@ impl Scan {
                 let path = entry.path();
                 let stat = fs::symlink_metadata(&path)?;
                 if stat.is_dir() {
-                    if name != "node_modules" && name != ".beads" && !self.generated.contains(&path)
+                    if name != "node_modules"
+                        && name != ".beads"
+                        && name != crate::integrations::GRAPH
+                        && !self.generated.contains(&path)
                     {
                         self.walk(&path, &format!("{file}/"))?;
                     }

@@ -78,7 +78,7 @@ pub fn can_write(contract: &Value, name: &str) -> bool {
         && !file.split('/').any(|p| {
             matches!(
                 p.to_ascii_lowercase().as_str(),
-                ".git" | ".beads" | "node_modules"
+                ".git" | ".beads" | "node_modules" | crate::integrations::GRAPH
             ) || p.ends_with(['.', ' '])
         })
 }

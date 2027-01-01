@@ -19,7 +19,7 @@ fn copy(
     if source != root
         && source
             .file_name()
-            .is_some_and(|p| p == ".git" || p == ".beads")
+            .is_some_and(|p| p == ".git" || p == ".beads" || p == crate::integrations::GRAPH)
     {
         return Ok(());
     }

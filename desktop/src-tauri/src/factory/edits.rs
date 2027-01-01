@@ -51,7 +51,7 @@ fn read_file(root: &Path, name: &str) -> Result<Option<String>> {
         !name.contains(['\0', '\\', ':'])
             && name.split('/').all(|c| !matches!(
                 c.to_ascii_lowercase().as_str(),
-                "" | "." | ".." | ".git" | ".beads" | "node_modules"
+                "" | "." | ".." | ".git" | ".beads" | "node_modules" | crate::integrations::GRAPH
             )),
         "Invalid project path."
     );
