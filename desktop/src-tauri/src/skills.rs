@@ -15,6 +15,43 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 const LIMIT: u64 = 256 * 1024;
+// Ways of working only. What a program can decide belongs in the factory's checks, not in a prompt.
+const STARTERS: [(&str, &str, &str); 10] = [
+    (
+        "grill-me",
+        "triage",
+        include_str!("../starters/grill-me.md"),
+    ),
+    ("ponytail", "build", include_str!("../starters/ponytail.md")),
+    (
+        "root-cause",
+        "build",
+        include_str!("../starters/root-cause.md"),
+    ),
+    ("tdd", "build", include_str!("../starters/tdd.md")),
+    (
+        "frontend-design",
+        "build",
+        include_str!("../starters/frontend-design.md"),
+    ),
+    (
+        "blast-radius",
+        "review",
+        include_str!("../starters/blast-radius.md"),
+    ),
+    ("caveman", "chat", include_str!("../starters/caveman.md")),
+    (
+        "verification-guide",
+        "chat",
+        include_str!("../starters/verification-guide.md"),
+    ),
+    (
+        "eval-interview",
+        "chat",
+        include_str!("../starters/eval-interview.md"),
+    ),
+    ("unslop", "chat", include_str!("../starters/unslop.md")),
+];
 fn instructions(agent: &str) -> &'static str {
     match agent {
         "claude" => "CLAUDE.md",
@@ -483,6 +520,36 @@ impl<'a> Library<'a> {
         }
         Ok(json!({"added":added,"notes":notes}))
     }
+    fn starters(&mut self, add: Option<&str>) -> Result<Value> {
+        let mut rows = Vec::new();
+        for (id, station, text) in STARTERS {
+            let hash = digest(text);
+            let known = |r: &Value| r["id"] == id && r["hash"] == hash;
+            let mut item = parse(text, id);
+            item["id"] = json!(id);
+            item["station"] = json!(station);
+            if add == Some(id) && !self.drafts.iter().chain(&self.active).any(known) {
+                let mut draft = item.clone();
+                draft["hash"] = json!(self.put(text)?);
+                draft["source"] = json!("Included with AgentIde");
+                self.drafts.push(draft);
+                self.save()?;
+            }
+            item["state"] = json!(if self.active.iter().any(known) {
+                "active"
+            } else if self.drafts.iter().any(known) {
+                "draft"
+            } else {
+                ""
+            });
+            rows.push(item);
+        }
+        ensure!(
+            add.is_none_or(|id| rows.iter().any(|r| r["id"] == id)),
+            "Unknown starter skill."
+        );
+        Ok(json!(rows))
+    }
     fn reviews(&self) -> Result<Value> {
         let mut drafts = Vec::new();
         for item in &self.drafts {
@@ -661,6 +728,7 @@ pub fn dispatch(
     match method {
         "listSkills" => lib.list(),
         "uploadSkills" => lib.import(files),
+        "starterSkills" => lib.starters(arg(args, 0).as_str()),
         "skillReviews" => lib.reviews(),
         "reviewSkill" => lib.review(arg(args, 0)),
         "deleteSkill" | "setSkillEnabled" => {

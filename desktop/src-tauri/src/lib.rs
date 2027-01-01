@@ -270,7 +270,7 @@ impl Core {
                 return beads::move_bead(p, id()?, from, to);
             }
             "listSkills" | "setSkillEnabled" | "uploadSkills" | "deleteSkill" | "skillReviews"
-            | "reviewSkill" => {
+            | "starterSkills" | "reviewSkill" => {
                 let a = agent(first)?;
                 let files = if method == "uploadSkills" {
                     self.desktop.markdown()

@@ -63,13 +63,13 @@ fn every_bridge_method_has_a_route() {
             .collect::<Vec<_>>()
     };
     let bridge = names(include_str!("../../renderer/tauri.js"));
-    assert_eq!(bridge.len(), 49);
+    assert_eq!(bridge.len(), 50);
     assert_eq!(
         bridge
             .iter()
             .collect::<std::collections::HashSet<_>>()
             .len(),
-        49
+        50
     );
     let routes = include_str!("../src/lib.rs");
     for method in bridge {
@@ -232,6 +232,78 @@ fn skill_review_replacement_and_rollback_preserve_user_instructions() -> Result<
         &[json!(p), json!("codex"), json!("granska"), json!(false)],
     )?;
     assert_eq!(fs::read_to_string(&rules)?, "# My rules\n");
+    Ok(())
+}
+
+#[test]
+fn starter_skills_wait_for_review_and_stay_at_their_station() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let p = tmp.path().to_str().unwrap();
+    let core = Core::new(tmp.path().join("profile"));
+    core.store.add_project(p)?;
+    let call = |m: &str, v: Value| core.dispatch(m, &[json!(p), json!("codex"), v]);
+    let prompt = |station: Value, risk: &str| {
+        let chat = json!({"agent":"codex","stepId":station,"factory":{"risk":risk}});
+        core.system_prompt(p, &chat, false)
+    };
+    let states = |rows: &Value| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["state"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let list = call("starterSkills", Value::Null)?;
+    assert_eq!(states(&list), [""; 10]);
+    assert!(call("starterSkills", json!("missing")).is_err());
+    for row in list.as_array().unwrap() {
+        for _ in 0..2 {
+            call("starterSkills", row["id"].clone())?;
+        }
+    }
+    assert_eq!(states(&call("starterSkills", Value::Null)?), ["draft"; 10]);
+    assert!(!prompt(json!("build"), "high")?.contains("Skills for this step"));
+    let review = call("skillReviews", Value::Null)?;
+    assert_eq!(review["drafts"].as_array().unwrap().len(), 10);
+    for d in review["drafts"].as_array().unwrap() {
+        assert!(d["license"].as_str().unwrap().contains("Copyright"), "{d}");
+        assert_eq!(d["conflict"], false);
+        call(
+            "reviewSkill",
+            json!({"action":"approve","id":d["id"],"hash":d["hash"],"previous":d["previous"],"station":d["station"],"consent":true}),
+        )?;
+    }
+    let stations = [
+        ("triage", vec!["Grill me"]),
+        (
+            "build",
+            vec!["Ponytail", "Root cause", "TDD", "Frontend design"],
+        ),
+        ("review", vec!["Blast radius"]),
+        (
+            "",
+            vec!["Caveman", "Verification guide", "Eval interview", "Unslop"],
+        ),
+    ];
+    for (station, expected) in &stations {
+        let station = if station.is_empty() {
+            Value::Null
+        } else {
+            json!(station)
+        };
+        let text = prompt(station, "high")?;
+        for name in stations.iter().flat_map(|(_, names)| names) {
+            assert_eq!(
+                text.contains(&format!("- {name} [")),
+                expected.contains(name),
+                "{text}"
+            );
+        }
+        assert_eq!(text.matches("To find code,").count(), 1);
+    }
+    assert!(!prompt(json!("review"), "low")?.contains("Blast radius"));
+    assert!(!tmp.path().join("AGENTS.md").exists());
+    assert_eq!(states(&call("starterSkills", Value::Null)?), ["active"; 10]);
     Ok(())
 }
 #[test]
