@@ -4,13 +4,13 @@ Factory-IDE is a Desktop IDE with Factory Lines and a task Board.
 
 ## Board
 
-![The Board with tasks in the Ready column](docs/images/board.png)
+
 
 Tasks move through **Intake**, **Triage**, **In Progress**, **Review** and **Ready**. Open a card to continue in chat. **Factory** opens the project's Factory Line.
 
 ## Factory Line
 
-![The Factory panel with paths, workflow and station list](docs/images/factory-line.png)
+
 
 Saved in `.agentide/factory.json` in the project folder.
 
