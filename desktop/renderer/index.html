@@ -7,7 +7,6 @@
   <title>AgentIde</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="board.css">
-  <link rel="stylesheet" href="factory.css">
 </head>
 <body class="no-project">
   <header class="titlebar" id="titlebar">
@@ -17,9 +16,7 @@
     <span class="title-sep" aria-hidden="true">/</span>
     <span class="title-project" id="title-project">No project</span>
     <span class="titlebar-spacer"></span>
-    <button class="icon-button" id="toggle-factory" type="button" title="Factory overview" aria-label="Factory overview" data-icon="factory"></button>
-    <button class="icon-button" id="toggle-board" type="button" title="Project board" aria-label="Project board" data-icon="board"></button>
-    <button class="icon-button" id="toggle-right" type="button" title="Toggle panel (⌘J)" aria-label="Toggle panel" data-icon="panel"></button>
+    <button class="icon-button" id="toggle-right" type="button" title="Toggle chat context (⌘J)" aria-label="Toggle chat context" data-icon="panel"></button>
   </header>
 
   <aside class="sidebar" id="sidebar" aria-label="Projects and chats">
@@ -32,13 +29,19 @@
 
     <!-- Moved under the active project item by app.js -->
     <div class="chat-section" id="chat-section" hidden>
-      <button class="chat-new" id="show-board" type="button"><span data-icon="board"></span>Board</button>
-      <button class="chat-new" id="show-factory" type="button"><span data-icon="factory"></span>Factory overview</button>
+      <nav class="project-nav" aria-label="Project pages">
+        <button class="chat-new" type="button" data-nav="home"><span data-icon="home"></span>Home<span class="count" id="home-count" title="Runs that need you" hidden></span></button>
+        <button class="chat-new" type="button" data-nav="board"><span data-icon="board"></span>Board</button>
+        <button class="chat-new" type="button" data-nav="runs"><span data-icon="list"></span>Runs</button>
+        <button class="chat-new" type="button" data-nav="metrics"><span data-icon="chart"></span>Metrics</button>
+        <button class="chat-new" type="button" data-nav="factory"><span data-icon="factory"></span>Factory</button>
+      </nav>
       <button class="chat-new" id="new-chat" type="button" data-testid="new-chat">
         <span data-icon="plus"></span><span>New chat</span><kbd>⌘N</kbd>
       </button>
       <ul class="chat-list" id="chat-list" data-testid="chat-list"></ul>
     </div>
+    <button class="chat-new sidebar-settings" type="button" data-nav="settings"><span data-icon="settings"></span>Settings</button>
   </aside>
 
   <main class="workspace-card" id="workspace">
@@ -48,7 +51,7 @@
         <label class="board-search"><span data-icon="search"></span>
           <input type="search" id="board-query" placeholder="Search board" aria-label="Search board">
         </label>
-        <button class="ghost small" id="board-factory" type="button">Factory</button>
+        <button class="ghost small" id="off-board" type="button" hidden></button>
         <button class="icon-button" id="refresh-board" type="button" title="Refresh board" aria-label="Refresh board" data-icon="refresh"></button>
         <button class="primary small" id="add-task" type="button"><span data-icon="plus"></span>Task</button>
       </header>
@@ -56,10 +59,62 @@
         <span id="board-setup-note"></span><button type="button" class="primary small" id="board-init">Enable Beads</button>
       </div>
       <div id="board-columns"></div>
-      <dialog id="task-dialog" aria-labelledby="task-heading"></dialog>
     </section>
-    <!-- The view-only factory (built from ../factory-overview), loaded into a frame the first time it is shown. -->
-    <section id="factory-view" aria-label="Factory overview" hidden></section>
+    <!-- Home, Runs, Metrics and Factory (built from ../factory-overview), loaded into a frame the first time one is shown. -->
+    <section id="page-view" aria-label="Project page" hidden></section>
+    <section id="settings-view" aria-label="Settings" hidden>
+      <nav id="settings-nav" aria-label="Settings sections"></nav>
+      <div class="settings-body">
+        <section data-settings="general"><h1>General</h1><div id="settings-general"></div></section>
+        <section data-settings="agents" hidden><h1>Agents</h1><div id="settings-agents"></div></section>
+        <section data-settings="skills" hidden>
+          <header><h1>Skills</h1><button class="ghost small" id="upload-skills" data-testid="upload-skills" type="button"><span data-icon="upload"></span>Upload .md</button></header>
+          <div id="skills-agent"></div>
+          <p class="panel-note" id="skills-instruction"></p>
+          <div id="skill-reviews"></div>
+          <ul class="skill-list" id="skill-list" data-testid="skill-list"></ul>
+        </section>
+        <section data-settings="memory" hidden>
+          <h1>Memory</h1>
+          <div class="integration">
+            <h3>Obsidian</h3>
+            <p class="panel-note">Up to three approved, relevant notes from this project are shared with the agent on each turn. Only this project’s subfolder is read.</p>
+            <p class="panel-note mono" id="memory-path"></p>
+            <div class="integration-actions">
+              <button type="button" class="ghost small" id="choose-vault">Choose vault…</button>
+              <button type="button" class="ghost small" id="default-vault">Use default</button>
+              <button type="button" class="ghost small" id="open-memory">Show folder</button>
+            </div>
+            <form id="memory-form">
+              <select class="text-input" id="note-kind" aria-label="Note type">
+                <option>Decision</option><option>Handoff</option><option>Lesson</option><option>Topic</option>
+              </select>
+              <textarea class="text-input" rows="4" id="note-body" placeholder="What should future chats remember?" aria-label="Note" required maxlength="20000"></textarea>
+              <div class="integration-actions">
+                <button type="submit" class="primary small" id="save-note">Save note</button>
+                <button type="button" class="ghost small" id="use-reply" hidden>Use last reply</button>
+              </div>
+            </form>
+            <label class="panel-note"><input type="checkbox" id="auto-memory"> Save proposals from final replies from successful linked Build and Review runs</label>
+            <details><summary id="note-count"></summary><ul id="note-list" class="panel-note"></ul></details>
+          </div>
+          <div class="integration" id="lake"></div>
+        </section>
+        <section data-settings="tasks" hidden>
+          <h1>Tasks</h1>
+          <p class="panel-note" id="beads-note"></p>
+          <div class="integration-actions">
+            <button class="primary small" id="init-beads" data-testid="init-beads" type="button">Enable Beads</button>
+            <button class="ghost small" id="import-beans" type="button" hidden>Import missing Beans issues</button>
+          </div>
+        </section>
+        <section data-settings="shell" hidden>
+          <h1>Shell output</h1>
+          <p id="rtk-status" class="panel-note"></p>
+          <div id="rtk-hooks"></div>
+        </section>
+      </div>
+    </section>
     <section class="chat-view" id="chat-view">
     <!-- No project -->
     <section class="empty-view" id="empty-view">
@@ -87,7 +142,6 @@
         <span class="run-indicator" id="run-indicator" hidden><span class="spinner"></span>Agent is working…</span>
       </div>
 
-      <div id="context-meter" hidden></div>
       <div id="factory-task" hidden></div>
       <div class="messages" id="messages" data-testid="messages" aria-live="polite"></div>
 
@@ -96,7 +150,7 @@
         <form class="composer" id="composer" autocomplete="off" novalidate>
           <div class="bead-context" id="bead-context" hidden>
             <button type="button" class="bead-link" id="bead-link"></button>
-            <button type="button" class="icon-button" id="unlink-bead" aria-label="Remove bead from draft" title="Remove from draft" data-icon="x"></button>
+            <button type="button" class="icon-button" id="unlink-bead" aria-label="Remove task from draft" title="Remove from draft" data-icon="x"></button>
           </div>
           <div class="attachments" id="composer-attachments" hidden></div>
           <textarea id="composer-input" data-testid="composer-input" rows="1" spellcheck="false"
@@ -113,8 +167,8 @@
             <button type="button" class="context-button" id="show-skills" title="Choose skills">
               <span data-icon="tool"></span><span id="skill-count">Skills</span>
             </button>
-            <button type="button" class="context-button" id="show-beads" title="Link a bead">
-              <span data-icon="list"></span>Beads
+            <button type="button" class="context-button" id="pick-task" title="Link a task">
+              <span data-icon="list"></span>Task
             </button>
             <label class="pill-select" title="Permission mode">
               <span data-icon="shield"></span>
@@ -148,74 +202,10 @@
     </section>
   </main>
 
-  <aside class="panel" id="panel" aria-label="Steps, skills, Beads, memory and Factory">
-    <div class="panel-tabs" role="tablist">
-      <button class="panel-tab" id="panel-tab-steps" data-testid="panel-tab-steps" data-tab="steps" type="button" role="tab">Steps</button>
-      <button class="panel-tab" id="panel-tab-skills" data-testid="panel-tab-skills" data-tab="skills" type="button" role="tab">Skills</button>
-      <button class="panel-tab active" id="panel-tab-beads" data-testid="panel-tab-beads" data-tab="beads" type="button" role="tab">Beads</button>
-      <button class="panel-tab" id="panel-tab-memory" data-tab="memory" type="button" role="tab">Memory</button>
-      <button class="panel-tab" id="panel-tab-factory" data-tab="factory" type="button" role="tab">Factory</button>
-    </div>
-    <div class="panel-body" id="panel-factory" data-pane="factory" hidden></div>
-
-    <div class="panel-body" id="panel-memory" data-pane="memory" hidden>
-      <section class="integration">
-        <h3>Obsidian</h3>
-        <p class="panel-note">Up to three approved, relevant notes from this project are shared with the agent on each turn. Only this project’s subfolder is read.</p>
-        <p class="panel-note mono" id="memory-path"></p>
-        <div class="integration-actions">
-          <button type="button" class="ghost small" id="choose-vault">Choose vault…</button>
-          <button type="button" class="ghost small" id="default-vault">Use default</button>
-          <button type="button" class="ghost small" id="open-memory">Show folder</button>
-        </div>
-        <form id="memory-form">
-          <select class="text-input" id="note-kind" aria-label="Note type">
-            <option>Decision</option><option>Handoff</option><option>Lesson</option><option>Topic</option>
-          </select>
-          <textarea class="text-input" rows="4" id="note-body" placeholder="What should future chats remember?" required maxlength="20000"></textarea>
-          <div class="integration-actions">
-            <button type="submit" class="primary small" id="save-note">Save note</button>
-            <button type="button" class="ghost small" id="use-reply">Use last reply</button>
-          </div>
-        </form>
-        <label class="panel-note"><input type="checkbox" id="auto-memory"> Save proposals from final replies from successful linked Build and Review runs</label>
-        <details><summary id="note-count"></summary><ul id="note-list" class="panel-note"></ul></details>
-      </section>
-      <section class="integration" id="lake"></section>
-      <section class="integration">
-        <h3>rtk</h3>
-        <p id="rtk-status" class="panel-note"></p>
-        <div id="rtk-hooks"></div>
-      </section>
-    </div>
-
-    <div class="panel-body" id="panel-steps" data-pane="steps" hidden>
-      <div class="panel-head">
-        <p class="panel-note">Choose a step for a new chat. You can also chat freely.</p>
-        <button class="ghost small" id="add-step" data-testid="add-step" type="button"><span data-icon="plus"></span>Add step</button>
-      </div>
-      <ul class="step-list" id="step-list" data-testid="step-list"></ul>
-    </div>
-
-    <div class="panel-body" id="panel-skills" data-pane="skills" hidden>
-      <div class="panel-head">
-        <p class="panel-note" id="skills-instruction"></p>
-        <button class="ghost small" id="upload-skills" data-testid="upload-skills" type="button"><span data-icon="upload"></span>Upload .md</button>
-      </div>
-      <div id="skill-reviews"></div>
-      <ul class="skill-list" id="skill-list" data-testid="skill-list"></ul>
-    </div>
-
-    <div class="panel-body" id="panel-beads" data-pane="beads">
-      <div class="beads-setup" id="beads-setup" hidden>
-        <p class="panel-note" id="setup-note"></p>
-        <button class="primary small" id="init-beads" data-testid="init-beads" type="button">Enable Beads</button>
-      </div>
-      <div class="beads-main" id="beads-main" hidden>
-        <input class="text-input" id="new-bead-input" data-testid="new-bead-input" type="text" placeholder="New bead…  (Enter to create)" aria-label="New bead">
-        <button type="button" class="ghost small" id="import-beans" hidden>Import missing Beans issues</button>
-        <div class="bead-list" id="bead-list" data-testid="bead-list"></div>
-      </div>
+  <aside class="panel" id="panel" aria-label="Chat context">
+    <div class="panel-body">
+      <div id="run-panel"></div>
+      <div id="context-meter" hidden></div>
     </div>
   </aside>
 
@@ -232,13 +222,15 @@
 
   <script src="tauri.js"></script>
   <script src="markdown.js"></script>
+  <dialog id="task-dialog" aria-labelledby="task-heading"></dialog>
+  <dialog id="factory-dialog" aria-label="Run contract and report"></dialog>
+  <script src="run-panel.js"></script>
   <script src="board.js"></script>
-  <dialog id="factory-dialog" aria-label="Factory task"></dialog>
-  <script src="factory.js"></script>
   <script src="factory-task.js"></script>
   <script src="skill-review.js"></script>
   <script src="lake.js"></script>
   <script src="context.js"></script>
+  <script src="settings.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

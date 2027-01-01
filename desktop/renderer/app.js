@@ -46,6 +46,10 @@
     check: svg('<path d="M5 12l5 5 9-10"/>'),
     chevron: svg('<path d="M9 6l6 6-6 6"/>'),
     list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+    home: svg('<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>'),
+    chart: svg('<path d="M4 20V4M4 20h16M9 16v-5M13.5 16V7M18 16v-3"/>'),
+    settings: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+    plan: svg('<path d="M9 5h10M9 12h10M9 19h10"/><path d="M4 5h.01M4 12h.01M4 19h.01" stroke-width="3"/>'),
     factory: svg('<path d="M3 20V10l5 3V10l5 3V6h3l1-3h2l1 3v14Z"/><path d="M7 17h2m3 0h2"/>'),
   };
 
@@ -90,14 +94,6 @@
     plan: 'Plan mode',
     bypassPermissions: 'Full access',
   };
-  const BEAD_STATUSES = ['in-progress', 'todo', 'draft', 'blocked', 'deferred', 'completed', 'scrapped'];
-  const BEAD_STATUS_LABEL = {
-    'in-progress': 'In progress',
-    todo: 'Open', blocked: 'Blocked', deferred: 'Deferred',
-    draft: 'Draft',
-    completed: 'Completed',
-    scrapped: 'Scrapped',
-  };
   const AGENT_BADGE = { claude: 'C', codex: 'X', gemini: 'G' };
 
   // ---------- state ----------
@@ -107,8 +103,9 @@
     projects: [],
     project: null,
     projectToken: 0,
-    board: false,
-    factory: false,
+    view: 'chat', // 'chat', 'board', 'page' (the frame with Home, Runs, Metrics and Factory) or 'settings'
+    page: '/home', // the frame's route
+    runs: { active: false, runs: [] },
     draftKey: null,
     chats: [],
     chatId: null,
@@ -118,7 +115,6 @@
     skillsAgent: null,
     beads: [],
     beadsStatus: null,
-    tab: 'beads',
     running: new Set(),
     streams: new Map(), // chatId -> streaming assistant text
     costs: new Map(), // chatId -> last costUsd
@@ -128,54 +124,141 @@
     drafts: new Map(),
     attachments: [], // { name, path, url } images saved for the next message
     attaching: 0,
-    editingStep: null, // step id or 'new'
-    stepDraft: null,
-    expandedBead: null,
     renamingChat: null,
     stick: true,
     sending: false,
   };
 
   const factoryTask = window.createFactoryTask({ state, h, $, call, refreshOpenChat, openChat, loadBeads, loadChats });
-  const board = window.createProjectBoard({ state, $, h, icon, ago, call, md, agentLabel, loadBeads, openChat, draftTask });
+  const board = window.createProjectBoard({ state, $, h, icon, ago, call, md, agentLabel, loadBeads, openChat, openRun, draftTask, linkTask });
+  const settings = window.createSettings({ state, $, h, icon, call, toast, armConfirm, permissions: PERMISSIONS, agentLabel, currentAgent,
+    agentOptionsFor, saveSettings, saveAgentOption, initBeads, reloadSkills: loadSkills });
 
-  // The workspace card shows one view: 'chat', the project 'board' or the 'factory' overview.
+  // ---------- navigation ----------
+  const PAGES = ['home', 'runs', 'metrics', 'factory'];
+
   function setView(view) {
-    state.board = !!state.project && view === 'board';
-    state.factory = view === 'factory';
-    const wide = state.board || state.factory;
-    document.body.classList.toggle('on-board', wide);
-    $('board-view').hidden = !state.board;
-    $('factory-view').hidden = !state.factory;
-    $('chat-view').hidden = wide;
-    $('show-board').classList.toggle('active', state.board);
-    $('show-factory').classList.toggle('active', state.factory);
-    $('toggle-board').setAttribute('aria-pressed', String(state.board));
-    $('toggle-factory').setAttribute('aria-pressed', String(state.factory));
-    if (!state.board) $('task-dialog').close();
+    state.view = state.project || view === 'settings' ? view : 'chat';
+    document.body.classList.toggle('wide', state.view !== 'chat');
+    for (const name of ['chat', 'board', 'page', 'settings']) $(name + '-view').hidden = state.view !== name;
+    $('task-dialog').close();
+    renderNav();
     renderChats();
   }
 
-  function setBoard(visible) {
-    setView(visible ? 'board' : 'chat');
+  function renderNav() {
+    const current = state.view === 'page' ? state.page.split('/')[1] : state.view;
+    document.querySelectorAll('[data-nav]').forEach((button) => {
+      const active = button.dataset.nav === current;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    const waiting = state.runs.runs.filter((run) => run.state === 'needs_you').length;
+    $('home-count').hidden = !waiting;
+    $('home-count').textContent = String(waiting);
+  }
+
+  function navigate(name) {
+    if (name === 'board') showBoard();
+    else if (name === 'settings' && state.view === 'settings' && !state.project) setView('chat');
+    else if (name === 'settings') showSettings();
+    else showPage('/' + name);
   }
 
   function showBoard() {
-    setBoard(true);
-    loadBeads();
+    setView('board');
+    return loadBeads();
   }
 
-  function showFactory() {
-    setView('factory');
-    const view = $('factory-view');
-    if (!view.firstElementChild) {
-      view.appendChild(h('iframe', { src: 'factory-overview/index.html', title: 'Factory overview' }));
-    }
+  function showSettings(section, agent) {
+    setView('settings');
+    settings.open(section, agent);
   }
 
-  function leaveWideView() {
-    setView('chat');
-    renderChatView();
+  // The frame's hash is its route. It reports its own navigation through agentIdeHost.pageChanged.
+  function showPage(path) {
+    if (!state.project) return;
+    state.page = path;
+    setView('page');
+    const view = $('page-view');
+    let frame = view.firstElementChild;
+    if (!frame) {
+      frame = h('iframe', { src: 'factory-overview/index.html#' + path, title: 'Project page' });
+      frame.addEventListener('load', () => {
+        goTo(frame, state.page);
+        frame.contentWindow.addEventListener('keydown', shortcuts); // keys pressed in the frame stay there otherwise
+      });
+      view.appendChild(frame);
+    } else goTo(frame, path);
+  }
+
+  function goTo(frame, path) {
+    const { location } = frame.contentWindow;
+    if (location.pathname.endsWith('/factory-overview/index.html') && location.hash !== '#' + path) location.hash = path;
+  }
+
+  function openRun(id) {
+    showPage('/runs/' + encodeURIComponent(id));
+  }
+
+  // What the pages in the frame may ask of this window (factory-overview/src/api/host.ts).
+  window.agentIdeHost = Object.freeze({
+    project: () => state.project,
+    pageChanged(path) {
+      if (!PAGES.includes(path.split('/')[1])) return;
+      state.page = path;
+      renderNav();
+    },
+    openChat,
+    openBoard: showBoard,
+    async newTask() {
+      await showBoard();
+      if (state.view === 'board' && state.beadsStatus?.initialized) board.createTask();
+    },
+    askAbout(text) {
+      newChat(JSON.stringify([state.project, 'ask', text]));
+      const input = $('composer-input');
+      if (!input.value) input.value = text;
+      autoGrow();
+      focusComposer();
+    },
+    settingsChanged() {
+      loadSteps();
+      loadSkills();
+      loadBeads();
+      factoryTask.refresh();
+    },
+  });
+
+  const announce = () => window.dispatchEvent(new Event('agentide-change'));
+
+  // Chats, tasks and the factory all change runs, and often several do at once.
+  let runsTimer = 0;
+  function scheduleRuns() {
+    clearTimeout(runsTimer);
+    runsTimer = setTimeout(loadRuns, 150);
+  }
+
+  async function loadRuns() {
+    const project = state.project;
+    const token = state.projectToken;
+    if (!project) return;
+    const runs = await call('listRuns', project);
+    if (token !== state.projectToken) return;
+    if (runs) state.runs = runs;
+    renderNav();
+    renderRunPanel();
+    board.render();
+    announce();
+  }
+
+  const runOf = (chatId) => state.runs.runs.find((run) => run.chatId === chatId || run.chats.some((chat) => chat.id === chatId));
+
+  function linkTask(task) {
+    if (state.chatId) newChat();
+    state.draft.beadId = task.id;
+    renderContext();
     focusComposer();
   }
 
@@ -284,12 +367,17 @@
     return { model: saved.model || '', effort: saved.effort || '' };
   }
 
-  async function saveAgentOption(agent, change) {
-    const saved = await call('saveSettings', { agentOptions: { [agent]: change } });
+  async function saveSettings(change) {
+    const saved = await call('saveSettings', change);
     if (saved && typeof saved === 'object') state.settings = { ...state.settings, ...saved };
-    renderModelControls();
+    if (!state.chat && change.defaultAgent && state.project && !$('composer-input').value) state.draft.agent = pickDefaultAgent();
+    renderComposer();
     renderStatus();
     return Boolean(saved);
+  }
+
+  function saveAgentOption(agent, change) {
+    return saveSettings({ agentOptions: { [agent]: change } });
   }
 
   function renderModelControls() {
@@ -360,7 +448,6 @@
       const prefs = JSON.parse(localStorage.getItem('agentide.ui') || '{}');
       if (prefs.leftCollapsed) document.body.classList.add('left-collapsed');
       if (prefs.rightCollapsed) document.body.classList.add('right-collapsed');
-      if (prefs.tab && ['steps', 'skills', 'beads', 'memory', 'factory'].includes(prefs.tab)) state.tab = prefs.tab;
     } catch { /* ignore */ }
   }
 
@@ -369,7 +456,6 @@
       localStorage.setItem('agentide.ui', JSON.stringify({
         leftCollapsed: document.body.classList.contains('left-collapsed'),
         rightCollapsed: document.body.classList.contains('right-collapsed'),
-        tab: state.tab,
       }));
     } catch { /* ignore */ }
   }
@@ -414,7 +500,6 @@
     switchComposer(path);
     if (state.project !== path) { state.attachments = []; renderAttachments(); }
     state.project = path;
-    if (state.tab === 'factory') window.renderFactory($('panel-factory'), path);
     state.chatId = null;
     state.chat = null;
     state.chats = [];
@@ -422,20 +507,17 @@
     state.skills = [];
     state.beads = [];
     state.beadsStatus = null;
-    $('note-body').value = '';
-    $('memory-path').textContent = '';
-    $('note-list').replaceChildren();
-    $('rtk-hooks').replaceChildren();
-    state.editingStep = null;
-    state.expandedBead = null;
+    state.runs = { active: false, runs: [] };
+    settings.reset();
     state.renamingChat = null;
-    $('new-bead-input').value = '';
-    setBoard(!keepPrompt);
+    if (keepPrompt) setView('chat');
+    else showPage('/home');
+    announce();
     renderAll();
     const saved = await call('saveSettings', { lastProject: path });
     if (saved && typeof saved === 'object') state.settings = { ...state.settings, ...saved };
     if (token !== state.projectToken) return;
-    await Promise.all([loadChats(), loadSteps(), loadSkills(), loadBeads(), state.tab === 'memory' && loadIntegrations()]);
+    await Promise.all([loadChats(), loadSteps(), loadSkills(), loadBeads()]);
     if (token !== state.projectToken) return;
     renderAll();
     focusComposer();
@@ -448,8 +530,10 @@
       switchComposer(null);
       state.drafts.delete(path);
       state.project = null;
+      state.runs = { active: false, runs: [] };
       board.reset();
-      setBoard(false);
+      settings.reset();
+      setView('chat');
       state.projectToken += 1;
       state.chat = null;
       state.chatId = null;
@@ -457,6 +541,7 @@
       state.steps = [];
       state.skills = [];
       state.beads = [];
+      announce();
       call('saveSettings', { lastProject: null });
     }
     await loadProjects();
@@ -477,11 +562,12 @@
     renderChats();
     renderTitle();
     if (state.chat?.stepId === 'triage') renderContext();
+    scheduleRuns();
   }
 
   function newChat(draftKey = null) {
     if (!state.project) { toast('Choose a folder first.'); return; }
-    setBoard(false);
+    setView('chat');
     switchComposer(state.project, null, draftKey);
     state.chatId = null;
     state.chat = null;
@@ -494,7 +580,7 @@
 
   async function openChat(chatId) {
     if (!state.project || !chatId) return;
-    setBoard(false);
+    setView('chat');
     switchComposer(state.project, chatId);
     state.chatId = chatId;
     state.chat = null;
@@ -556,15 +642,6 @@
     await loadChats();
     renderChatView();
     toast('Chat deleted.');
-  }
-
-  function startStepChat(step) {
-    const beadId = state.chat?.beadId;
-    if (state.chatId) newChat();
-    if (beadId && !state.draft.beadId) state.draft.beadId = beadId;
-    setDraftStep(step.id);
-    renderMessages();
-    focusComposer();
   }
 
   // ---------- image attachments ----------
@@ -740,7 +817,7 @@
         if (state.chatId === chatId) refreshOpenChat();
         loadChats();
         if (state.project) loadBeads();
-        if (state.tab === 'memory') loadIntegrations();
+        settings.memoryChanged();
         renderStatus();
         break;
       default:
@@ -828,7 +905,8 @@
     renderProjects();
     renderChats();
     renderMain();
-    renderPanel();
+    renderNav();
+    settings.render();
     renderStatus();
   }
 
@@ -850,7 +928,7 @@
         type: 'button',
         title: project.path,
         dataset: { path: project.path, testid: 'project-item' },
-        onclick: () => { if (active) showBoard(); else openProject(project.path); },
+        onclick: () => { if (active) showPage('/home'); else openProject(project.path); },
       },
       icon('folder', 'project-icon'),
       h('span', { class: 'project-text' },
@@ -904,7 +982,7 @@
     board.render();
     const list = $('chat-list');
     list.textContent = '';
-    $('new-chat').classList.toggle('active', !!state.project && !state.chatId && !state.board && !state.factory);
+    $('new-chat').classList.toggle('active', !!state.project && !state.chatId && state.view === 'chat');
     if (!state.project) return;
     if (!state.chats.length) {
       list.appendChild(h('li', { class: 'chat-empty', text: 'No chats yet' }));
@@ -916,7 +994,7 @@
   }
 
   function renderChatItem(chat) {
-    const active = chat.id === state.chatId && !state.board && !state.factory;
+    const active = chat.id === state.chatId && state.view === 'chat';
     const running = isRunning(chat.id);
     const step = stepById(chat.stepId);
     const li = h('li', {
@@ -1022,8 +1100,6 @@
     renderMessages();
     renderComposer();
     renderRunState();
-    if (!state.editingStep) renderSteps();
-    if (state.tab === 'beads') renderBeads();
     renderStatus();
     autoGrow();
   }
@@ -1094,8 +1170,8 @@
       }
       chips.appendChild(h('button', {
         class: 'step-pick', type: 'button',
-        onclick: () => { showPanel('steps'); beginEditStep('new'); },
-      }, icon('plus'), 'Add step'));
+        onclick: () => showPage('/factory'),
+      }, icon('pencil'), 'Edit steps'));
       wrap.appendChild(chips);
     }
     return wrap;
@@ -1162,7 +1238,6 @@
     }
     renderComposer();
     renderChatHeader();
-    renderSteps();
     renderStatus();
     ensureSkillsForAgent();
   }
@@ -1173,13 +1248,33 @@
     $('bead-context').hidden = !beadId || !state.project;
     $('bead-link').textContent = bead ? `${bead.id} · ${bead.title}` : beadId || '';
     $('unlink-bead').hidden = !!state.chat;
-    $('show-beads').hidden = !state.project || !!beadId;
+    $('pick-task').hidden = !state.project || !!beadId;
     $('show-skills').hidden = !state.project;
     const step = stepById(state.chat ? state.chat.stepId : state.draft.stepId);
     renderBuildRequest(bead, step);
-    const active = state.skills.filter((s) => (state.skillsAgent === currentAgent() && s.enabled) || step?.skills.includes(s.id));
+    const active = activeSkills();
     $('skill-count').textContent = active.length ? `Skills · ${active.length}` : 'Skills';
     $('show-skills').title = active.map((s) => s.name).join(', ') || 'Choose skills';
+    renderRunPanel(bead, active);
+  }
+
+  function activeSkills() {
+    const step = stepById(state.chat ? state.chat.stepId : state.draft.stepId);
+    return state.skills.filter((s) => (state.skillsAgent === currentAgent() && s.enabled) || step?.skills.includes(s.id));
+  }
+
+  function renderRunPanel(task, skills = activeSkills()) {
+    if (!state.project) return;
+    const beadId = state.chat ? state.chat.beadId : state.draft.beadId;
+    window.renderRunPanel($('run-panel'), {
+      state, h, skills, openChat, openRun,
+      run: state.chatId ? runOf(state.chatId) : beadId && state.runs.runs.find((run) => run.beadId === beadId),
+      task: task || state.beads.find((item) => item.id === beadId),
+      openTask: board.openTask,
+      pickTask: board.pickTask,
+      openSkills: () => showSettings('skills', currentAgent()),
+      openContract: factoryTask.openContract,
+    });
   }
 
   function hasBuildDirective(text) {
@@ -1200,7 +1295,7 @@
       const decide = async (approved) => {
         const result = await call('decideBuild', project, chat.id, approved);
         if (project !== state.project) return;
-        if (result?.chatId && state.chatId === chat.id && !state.board && !state.factory) openChat(result.chatId);
+        if (result?.chatId && state.chatId === chat.id && state.view === 'chat') openChat(result.chatId);
         else if (state.chatId === chat.id) refreshOpenChat();
         loadChats();
         loadBeads();
@@ -1282,42 +1377,13 @@
     if (input && !$('chat-view').hidden) requestAnimationFrame(() => input.focus());
   }
 
-  // ---------- right panel ----------
-  function showPanel(tab) {
-    document.body.classList.remove('right-collapsed');
-    setTab(tab);
-  }
-
-  function setTab(tab) {
-    state.tab = tab;
-    if (tab === 'factory') window.renderFactory($('panel-factory'), state.project);
-    saveUiPrefs();
-    renderPanel();
-    if (tab === 'memory') loadIntegrations();
-    if (tab === 'beads' && state.project) loadBeads();
-    if (tab === 'skills' && state.project) ensureSkillsForAgent(true);
-  }
-
-  function renderPanel() {
-    document.querySelectorAll('.panel-tab').forEach((tab) => {
-      const active = tab.dataset.tab === state.tab;
-      tab.classList.toggle('active', active);
-      tab.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    document.querySelectorAll('.panel-body').forEach((pane) => { pane.hidden = pane.dataset.pane !== state.tab; });
-    renderSteps();
-    renderSkills();
-    renderBeads();
-  }
-
-  // ----- steps -----
+  // ---------- project data ----------
   async function loadSteps() {
     const project = state.project;
-    if (!project) { state.steps = []; renderSteps(); return; }
+    if (!project) { state.steps = []; return; }
     const steps = await call('listSteps', project);
     if (project !== state.project) return;
     state.steps = Array.isArray(steps) ? steps : [];
-    renderSteps();
     if (!state.chat && state.draft.stepId && !stepById(state.draft.stepId)) state.draft.stepId = '';
     if (state.project) {
       renderComposer();
@@ -1326,314 +1392,28 @@
     }
   }
 
-  function beginEditStep(id) {
-    const step = id === 'new' ? null : stepById(id);
-    state.editingStep = id;
-    state.stepDraft = {
-      id: step ? step.id : undefined,
-      name: step ? step.name : '',
-      prompt: step ? step.prompt || '' : '',
-      agent: step ? step.agent || '' : '',
-      skills: step && Array.isArray(step.skills) ? step.skills.slice() : [],
-      error: '',
-    };
-    renderSteps();
-    requestAnimationFrame(() => {
-      const field = document.querySelector('.step-editor .step-name');
-      if (field) field.focus();
-    });
-  }
-
-  async function saveStepDraft() {
-    const draft = state.stepDraft;
-    if (!draft) return;
-    const name = draft.name.trim();
-    if (!name) {
-      draft.error = 'Give the step a name.';
-      renderSteps();
-      return;
-    }
-    const step = { name, prompt: draft.prompt.trim(), agent: draft.agent || null, skills: draft.skills };
-    if (draft.id) step.id = draft.id;
-    const saved = await call('saveStep', state.project, step);
-    if (!saved) return;
-    state.editingStep = null;
-    state.stepDraft = null;
-    await loadSteps();
-    if (!draft.id && !state.chatId) startStepChat(saved);
-    toast(`Saved step "${name}".`);
-  }
-
-  async function deleteStep(id) {
-    const result = await call('deleteStep', state.project, id);
-    if (!result) return;
-    state.editingStep = null;
-    state.stepDraft = null;
-    if (state.draft.stepId === id) state.draft.stepId = '';
-    await loadSteps();
-    toast('Step deleted.');
-  }
-
-  function renderSteps() {
-    const list = $('step-list');
-    list.textContent = '';
-    $('add-step').disabled = !state.project;
-    if (!state.project) {
-      list.appendChild(h('li', { class: 'panel-empty', text: 'Open a project to see its steps.' }));
-      return;
-    }
-    if (state.editingStep === 'new') list.appendChild(h('li', { class: 'step-item editing' }, renderStepEditor()));
-    for (const step of state.steps) {
-      if (state.editingStep === step.id) {
-        list.appendChild(h('li', { class: 'step-item editing', dataset: { stepId: step.id } }, renderStepEditor()));
-        continue;
-      }
-      const skillCount = Array.isArray(step.skills) ? step.skills.length : 0;
-      const meta = [];
-      if (step.agent) meta.push(agentLabel(step.agent));
-      if (skillCount) meta.push(`${skillCount} skill${skillCount === 1 ? '' : 's'}`);
-      const row = h('button', {
-        class: 'step-row',
-        type: 'button',
-        title: `Start a chat in the ${step.name} step`,
-        dataset: { testid: 'step-item' },
-        onclick: () => startStepChat(step),
-      },
-      h('span', { class: 'step-play' }, icon('play')),
-      h('span', { class: 'step-text' },
-        h('strong', { text: step.name }),
-        step.prompt ? h('small', { text: step.prompt.split('\n')[0].slice(0, 110) }) : h('small', { class: 'muted', text: 'No instructions' }),
-        meta.length ? h('span', { class: 'step-meta', text: meta.join(' · ') }) : null));
-      const edit = h('button', {
-        class: 'icon-button hover-action', type: 'button', title: 'Edit step', 'aria-label': `Edit ${step.name}`,
-        onclick: (e) => { e.stopPropagation(); beginEditStep(step.id); },
-      }, icon('pencil'));
-      const selected = (state.chat ? state.chat.stepId : state.draft.stepId) === step.id;
-      list.appendChild(h('li', { class: 'step-item' + (selected ? ' selected' : ''), dataset: { stepId: step.id } }, row, edit));
-    }
-    if (!state.steps.length && state.editingStep !== 'new') {
-      list.appendChild(h('li', { class: 'panel-empty', text: 'No steps. Add one with the button above.' }));
-    }
-  }
-
-  function renderStepEditor() {
-    const draft = state.stepDraft;
-    const isNew = !draft.id;
-    const name = h('input', {
-      class: 'text-input step-name', type: 'text', value: draft.name, placeholder: 'Name, e.g. Triage', 'aria-label': 'Step name',
-      oninput: (e) => { draft.name = e.target.value; if (draft.error) { draft.error = ''; errorEl.textContent = ''; } },
-      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveStepDraft(); } },
-    });
-    const prompt = h('textarea', {
-      class: 'text-input step-prompt', rows: 6, placeholder: 'Instructions for the agent in this step…', 'aria-label': 'Instructions',
-      oninput: (e) => { draft.prompt = e.target.value; },
-      onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveStepDraft(); } },
-    });
-    prompt.value = draft.prompt;
-    const agent = h('select', {
-      class: 'text-input', 'aria-label': 'Agent for the step',
-      onchange: (e) => { draft.agent = e.target.value; },
-    }, h('option', { value: '', text: 'Whichever agent the chat uses' }),
-    state.agents.map((a) => h('option', { value: a.id, text: a.available ? a.label : `${a.label} (not installed)` })));
-    agent.value = draft.agent || '';
-    const skills = h('div', { class: 'step-skills' });
-    if (!state.skills.length) {
-      skills.appendChild(h('p', { class: 'muted small', text: 'No skills in the library yet. Upload some on the Skills tab.' }));
-    }
-    for (const skill of state.skills) {
-      const box = h('input', {
-        type: 'checkbox',
-        checked: draft.skills.includes(skill.id),
-        onchange: (e) => {
-          draft.skills = draft.skills.filter((id) => id !== skill.id);
-          if (e.target.checked) draft.skills.push(skill.id);
-        },
-      });
-      skills.appendChild(h('label', { class: 'check-row' }, box, h('span', { text: skill.name || skill.id })));
-    }
-    const errorEl = h('p', { class: 'field-error', text: draft.error || '' });
-    const actions = h('div', { class: 'editor-actions' },
-      h('button', { class: 'primary small', type: 'button', text: isNew ? 'Add' : 'Save', onclick: saveStepDraft }),
-      h('button', { class: 'ghost small', type: 'button', text: 'Cancel', onclick: () => { state.editingStep = null; state.stepDraft = null; renderSteps(); } }));
-    if (!isNew) {
-      const del = h('button', {
-        class: 'ghost small danger push-right', type: 'button', text: 'Delete',
-        onclick: () => armConfirm(del, 'Confirm', () => deleteStep(draft.id)),
-      });
-      actions.appendChild(del);
-    }
-    return h('div', { class: 'step-editor' },
-      h('label', { class: 'field' }, h('span', { text: 'Name' }), name),
-      h('label', { class: 'field' }, h('span', { text: 'Instructions' }), prompt),
-      h('label', { class: 'field' }, h('span', { text: 'Agent' }), agent),
-      h('div', { class: 'field' }, h('span', { text: 'Skills' }), skills),
-      errorEl,
-      actions);
-  }
-
-  // ----- skills -----
-  function ensureSkillsForAgent(force) {
+  function ensureSkillsForAgent() {
     const agent = currentAgent();
     if (!state.project) return;
-    if (force || agent !== state.skillsAgent) loadSkills();
-    else renderSkills();
+    if (agent !== state.skillsAgent) loadSkills();
+    else renderContext();
   }
 
   async function loadSkills() {
     const project = state.project;
     const agent = currentAgent() || pickDefaultAgent();
-    if (!project) { state.skills = []; renderSkills(); return; }
+    if (!project) { state.skills = []; return; }
     const skills = await call('listSkills', project, agent);
     if (project !== state.project || agent !== currentAgent()) return;
     state.skills = Array.isArray(skills) ? skills : [];
     state.skillsAgent = agent;
-    renderSkills();
-    if (state.editingStep) renderSteps();
-  }
-
-  function renderSkills() {
-    window.renderSkillReviews($('skill-reviews'), { state, agent: currentAgent() || pickDefaultAgent(), call, loadSkills });
     renderContext();
-    const list = $('skill-list');
-    list.textContent = '';
-    const agentId = currentAgent() || pickDefaultAgent();
-    const agent = agentById(agentId);
-    const file = agent && agent.instructionFile ? agent.instructionFile : 'AGENTS.md';
-    const note = $('skills-instruction');
-    note.textContent = '';
-    note.append(
-      'Checked skills get a short line in ',
-      h('code', { text: file }),
-      ` (${agent ? agent.label : agentId}).`);
-    $('upload-skills').disabled = !state.project;
-    if (!state.project) {
-      list.appendChild(h('li', { class: 'panel-empty', text: 'Open a project to check skills.' }));
-      return;
-    }
-    if (!state.skills.length) {
-      list.appendChild(h('li', { class: 'panel-empty', text: 'No saved skills. Upload .md files to add some.' }));
-      return;
-    }
-    const step = stepById(state.chat ? state.chat.stepId : state.draft.stepId);
-    for (const skill of state.skills) {
-      const box = h('input', {
-        type: 'checkbox',
-        checked: !!skill.enabled,
-        'aria-label': `Use ${skill.name || skill.id}`,
-        dataset: { skillId: skill.id },
-        onchange: (e) => toggleSkill(skill, e.target),
-      });
-      const del = h('button', {
-        class: 'icon-button hover-action', type: 'button', title: 'Remove from library', 'aria-label': 'Remove skill',
-        onclick: (e) => { e.preventDefault(); armConfirm(del, 'Remove?', () => removeSkill(skill)); },
-      }, icon('trash'));
-      list.appendChild(h('li', { class: 'skill-item' + (skill.enabled ? ' enabled' : ''), dataset: { skillId: skill.id, testid: 'skill-item' } },
-        h('label', { class: 'skill-label' }, box,
-          h('span', { class: 'skill-text' },
-            h('strong', { text: skill.name || skill.id }),
-            step?.skills.includes(skill.id) ? h('small', { text: `Included in the ${step.name} step` }) : null,
-            skill.description ? h('small', { text: skill.description }) : null,
-            h('span', { class: 'skill-file mono', text: `.agents/skills/${skill.id}.md`, title: skill.file }))),
-        del));
-    }
   }
 
-  async function toggleSkill(skill, checkbox) {
-    const enabled = checkbox.checked;
-    checkbox.disabled = true;
-    const agent = currentAgent() || pickDefaultAgent();
-    const result = await call('setSkillEnabled', state.project, agent, skill.id, enabled);
-    checkbox.disabled = false;
-    if (!result) { checkbox.checked = !enabled; return; }
-    await loadSkills();
-    toast(result.note || (enabled ? 'Skill checked.' : 'Skill unchecked.'));
-  }
-
-  async function uploadSkills() {
-    if (!state.project) { toast('Choose a folder first.'); return; }
-    const agent = currentAgent() || pickDefaultAgent();
-    const result = await call('uploadSkills', state.project, agent);
-    if (!result) return;
-    const notes = Array.isArray(result.notes) ? result.notes : [];
-    const added = Array.isArray(result.added) ? result.added : [];
-    if (notes.length) notes.forEach((n) => toast(n, n.startsWith('Skipped ') ? 'error' : ''));
-    else if (added.length) toast(`Added ${added.length} skill${added.length === 1 ? '' : 's'}.`);
-    await loadSkills();
-  }
-
-  async function removeSkill(skill) {
-    if (skill.enabled && !await call('setSkillEnabled', state.project, currentAgent(), skill.id, false)) return;
-    const result = await call('deleteSkill', state.project, currentAgent(), skill.id);
-    if (!result) return;
-    toast(`Removed "${skill.name || skill.id}" from the library.`);
-    await loadSkills();
-  }
-
-  async function loadIntegrations() {
-    const project = state.project;
-    if (!project) return;
-    const info = await call('integrations', project);
-    if (!info || state.project !== project) return;
-    window.renderLake($('lake'), project, call);
-    $('memory-path').textContent = info.memoryError || info.folder;
-    $('auto-memory').checked = info.auto;
-    $('note-count').textContent = info.notes.length + ' recent notes';
-    $('note-list').replaceChildren(...info.notes.map((name) => h('li', { text: name })));
-    $('rtk-status').textContent = info.rtk
-      ? 'rtk is available. Add a project hook to compact shell output automatically. The CLI may ask you to trust the hook.'
-      : 'Install or update rtk with brew install rtk, then reopen this tab.';
-    if (info.savings) {
-      $('rtk-status').textContent += ' rtk recorded ' + info.savings.commands.toLocaleString()
-        + ' commands, ' + info.savings.saved.toLocaleString() + ' tokens saved (estimated).';
-    }
-    $('rtk-hooks').replaceChildren();
-    if (info.rtk) for (const [agent, status] of Object.entries(info.hooks)) {
-      const button = h('button', { type: 'button', class: 'ghost small', text: status === 'Available' ? 'Add hook' : status,
-        disabled: status !== 'Available', dataset: { hook: agent },
-        onclick: async () => {
-          if (state.project !== project) return;
-          button.disabled = true;
-          if (await call('installHook', project, agent)) toast('Project hook configured for ' + agentLabel(agent));
-          await loadIntegrations();
-        } });
-      $('rtk-hooks').append(h('div', { class: 'integration-actions' }, h('span', { text: agentLabel(agent) }), button));
-    }
-  }
-
-  function bindMemory() {
-    for (const id of ['choose-vault', 'default-vault']) $(id).onclick = async () => {
-      await call('chooseVault', state.project, id === 'default-vault');
-      await loadIntegrations();
-    };
-    $('open-memory').onclick = () => call('openMemory', state.project);
-    $('auto-memory').onchange = async (e) => {
-      await call('autoMemory', state.project, e.target.checked);
-      await loadIntegrations();
-    };
-    $('use-reply').onclick = () => {
-      const last = state.chat?.messages?.findLast((msg) => msg.role === 'assistant');
-      if (!last) return toast('There is no reply in this chat yet.');
-      $('note-body').value = last.text.slice(0, 20000);
-      $('note-body').focus();
-    };
-    $('memory-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const project = state.project;
-      $('save-note').disabled = true;
-      const saved = await call('saveMemory', project, $('note-kind').value, $('note-body').value, state.chatId);
-      $('save-note').disabled = false;
-      if (!saved || project !== state.project) return;
-      $('note-body').value = '';
-      toast('Note saved to project memory.');
-      await loadIntegrations();
-    };
-  }
-
-  // ----- beads -----
   async function loadBeads() {
     const project = state.project;
     const token = state.projectToken;
-    if (!project) { state.beadsStatus = null; state.beads = []; renderBeads(); return; }
+    if (!project) { state.beadsStatus = null; state.beads = []; return; }
     const status = await call('beadsStatus', project);
     if (token !== state.projectToken) return;
     state.beadsStatus = status || { cli: false, initialized: false };
@@ -1644,9 +1424,10 @@
     } else {
       state.beads = [];
     }
-    renderBeads();
+    renderTaskSetup();
     renderContext();
     board.render();
+    scheduleRuns();
   }
 
   async function initBeads() {
@@ -1661,119 +1442,16 @@
     if (project !== state.project) return;
     if (result) toast('Beads enabled. Imported ' + result.imported + ' issues.');
     await loadBeads();
-    if (!state.board) $('new-bead-input').focus();
   }
 
-  async function createBead(title) {
-    const clean = title.trim();
-    if (!clean) return;
-    const bead = await call('createBead', state.project, { title: clean });
-    if (!bead) return;
-    $('new-bead-input').value = '';
-    toast(`Created bead "${clean}".`);
-    await loadBeads();
-  }
-
-  async function setBeadStatus(bead, status) {
-    const updated = await call('updateBead', state.project, bead.id, { status });
-    if (!updated) { renderBeads(); return; }
-    await loadBeads();
-  }
-
-  function workOnBead(bead) {
-    if (!state.project) return;
-    if (state.chatId) newChat();
-    state.draft.beadId = bead.id;
-    renderContext();
-    focusComposer();
-  }
-
-  function renderBeads() {
-    const setup = $('beads-setup');
-    const main = $('beads-main');
-    const list = $('bead-list');
-    list.textContent = '';
+  function renderTaskSetup() {
     const status = state.beadsStatus;
-    if (!state.project) {
-      setup.hidden = true;
-      main.hidden = false;
-      $('new-bead-input').disabled = true;
-      $('import-beans').hidden = true;
-      list.appendChild(h('p', { class: 'panel-empty', text: 'Open a project to see its beads.' }));
-      return;
-    }
-    $('new-bead-input').disabled = !status?.initialized;
-    if (!status) {
-      setup.hidden = true;
-      main.hidden = false;
-      list.appendChild(h('p', { class: 'panel-empty', text: 'Loading beads…' }));
-      return;
-    }
-    setup.hidden = !!status.initialized;
-    main.hidden = !status.initialized;
-    $('board-setup').hidden = status.initialized;
-    $('board-init').hidden = $('init-beads').hidden = !status.cli;
-    $('setup-note').textContent = $('board-setup-note').textContent = status.cli
+    settings.renderTasks();
+    $('board-setup').hidden = !status || status.initialized;
+    $('board-init').hidden = !status?.cli;
+    $('board-setup-note').textContent = status?.cli
       ? 'Set up local Beads and agent instructions. Creates a Git repository if needed.' + (status.legacy ? ' Imports existing Beans issues.' : '')
-      : 'Install Beads (bd) with brew install beads, then refresh.';
-    $('import-beans').hidden = !status.legacy;
-    if (!status.initialized) return;
-    if (!state.beads.length) {
-      list.appendChild(h('p', { class: 'panel-empty', text: 'No beads yet. Type a title above and press Enter.' }));
-      return;
-    }
-    const groups = new Map();
-    for (const bead of state.beads) {
-      const key = bead.status || 'todo';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(bead);
-    }
-    const order = BEAD_STATUSES.filter((s) => groups.has(s)).concat([...groups.keys()].filter((s) => !BEAD_STATUSES.includes(s)));
-    for (const key of order) {
-      const beads = groups.get(key);
-      const closed = key === 'completed' || key === 'scrapped';
-      const group = h('details', { class: 'bead-group', open: !closed || beads.some((b) => b.id === state.expandedBead), dataset: { status: key } },
-        h('summary', null,
-          icon('chevron', 'group-chevron'),
-          h('span', { class: `status-dot s-${key}` }),
-          h('span', { class: 'group-name', text: BEAD_STATUS_LABEL[key] || key }),
-          h('span', { class: 'count', text: String(beads.length) })));
-      for (const bead of beads) group.appendChild(renderBead(bead));
-      list.appendChild(group);
-    }
-  }
-
-  function renderBead(bead) {
-    const expanded = state.expandedBead === bead.id;
-    const priority = bead.priority && bead.priority !== 'normal' ? bead.priority : '';
-    const row = h('button', {
-      class: 'bead-row',
-      type: 'button',
-      'aria-expanded': expanded ? 'true' : 'false',
-      onclick: () => { state.expandedBead = expanded ? null : bead.id; renderBeads(); },
-    },
-    h('span', { class: 'bead-title', text: bead.title || bead.id }),
-    h('span', { class: 'bead-meta' },
-      bead.type ? h('span', { class: `tag type-${bead.type}`, text: bead.type }) : null,
-      priority ? h('span', { class: `tag prio-${priority}`, text: priority }) : null,
-      h('span', { class: 'bead-id mono', text: bead.id })));
-    const item = h('div', { class: 'bead-item' + (expanded ? ' expanded' : ''), dataset: { beadId: bead.id, testid: 'bead-item' } }, row);
-    if (expanded) {
-      const body = h('div', { class: 'bead-body md small' });
-      if (bead.body && bead.body.trim()) body.appendChild(md.renderMarkdown(bead.body));
-      else body.appendChild(h('p', { class: 'muted', text: 'No description.' }));
-      const statuses = BEAD_STATUSES.includes(bead.status) || !bead.status ? BEAD_STATUSES : BEAD_STATUSES.concat(bead.status);
-      const select = h('select', {
-        class: 'text-input small', 'aria-label': 'Status',
-        onchange: (e) => setBeadStatus(bead, e.target.value),
-      }, statuses.map((s) => h('option', { value: s, text: BEAD_STATUS_LABEL[s] || s })));
-      select.value = bead.status || 'todo';
-      const actions = h('div', { class: 'bead-actions' },
-        h('label', { class: 'inline-field' }, h('span', { text: 'Status' }), select),
-        h('button', { class: 'primary small link-bead', type: 'button', onclick: () => workOnBead(bead) }, icon('chat'), h('span', { text: state.chatId ? 'New chat with bead' : 'Link to chat' })));
-      item.append(body, actions);
-    }
-    return item;
+      : 'Tasks need Beads (bd). Install it with brew install beads, then refresh.';
   }
 
   // ---------- status bar ----------
@@ -1829,14 +1507,21 @@
   }
 
   function toggleRight() {
-    if (state.board || state.factory) {
-      setBoard(false);
-      showPanel(state.tab);
-      renderChatView();
-      return;
-    }
+    if (state.view !== 'chat') return;
     document.body.classList.toggle('right-collapsed');
     saveUiPrefs();
+  }
+
+  function shortcuts(e) {
+    if ($('task-dialog').open || $('factory-dialog').open) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (e.key === 'Escape') { hideContextMenu(); return; }
+    if (!mod || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (state.view === 'board' && key === 'f') { e.preventDefault(); $('board-query').focus(); return; }
+    if (key === 'n' && !e.shiftKey) { e.preventDefault(); newChat(); }
+    else if (key === 'b') { e.preventDefault(); toggleLeft(); }
+    else if (key === 'j') { e.preventDefault(); toggleRight(); }
   }
 
   // ---------- wiring ----------
@@ -1844,25 +1529,12 @@
     $('open-folder').addEventListener('click', openFolder);
     $('choose-folder-big').addEventListener('click', openFolder);
     $('new-chat').addEventListener('click', () => newChat());
-    $('show-board').addEventListener('click', showBoard);
-    $('toggle-board').addEventListener('click', () => {
-      if (!state.board) showBoard();
-      else leaveWideView();
-    });
-    $('show-factory').addEventListener('click', showFactory);
-    $('toggle-factory').addEventListener('click', () => {
-      if (!state.factory) showFactory();
-      else leaveWideView();
-    });
+    document.querySelectorAll('[data-nav]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.nav)));
     $('toggle-left').addEventListener('click', toggleLeft);
     $('toggle-right').addEventListener('click', toggleRight);
-    $('show-skills').addEventListener('click', () => showPanel('skills'));
-    $('show-beads').addEventListener('click', () => showPanel('beads'));
-    $('bead-link').addEventListener('click', () => {
-      state.expandedBead = state.chat ? state.chat.beadId : state.draft.beadId;
-      showPanel('beads');
-      document.querySelector('.bead-item.expanded')?.scrollIntoView({ block: 'nearest' });
-    });
+    $('show-skills').addEventListener('click', () => showSettings('skills', currentAgent()));
+    $('pick-task').addEventListener('click', board.pickTask);
+    $('bead-link').addEventListener('click', () => board.openTask(state.chat ? state.chat.beadId : state.draft.beadId));
     $('unlink-bead').addEventListener('click', () => {
       state.draft.beadId = '';
       renderContext();
@@ -1988,31 +1660,11 @@
       if (!e.target.closest('#context-menu')) hideContextMenu();
     });
 
-    document.querySelectorAll('.panel-tab').forEach((tab) => tab.addEventListener('click', () => setTab(tab.dataset.tab)));
-    $('add-step').addEventListener('click', () => beginEditStep('new'));
-    $('board-factory').onclick = () => { setBoard(false); showPanel('factory'); };
-    $('upload-skills').addEventListener('click', uploadSkills);
-    bindMemory();
     $('board-init').onclick = initBeads;
-    $('import-beans').onclick = initBeads;
-    $('init-beads').addEventListener('click', initBeads);
-    $('new-bead-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); createBead(e.target.value); }
-    });
 
     window.addEventListener('resize', autoGrow);
     window.addEventListener('blur', hideContextMenu);
-    document.addEventListener('keydown', (e) => {
-      if ($('task-dialog').open) return;
-      const mod = e.metaKey || e.ctrlKey;
-      if (e.key === 'Escape') { hideContextMenu(); return; }
-      if (!mod || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (state.board && key === 'f') { e.preventDefault(); $('board-query').focus(); return; }
-      if (key === 'n' && !e.shiftKey) { e.preventDefault(); newChat(); }
-      else if (key === 'b') { e.preventDefault(); toggleLeft(); }
-      else if (key === 'j') { e.preventDefault(); toggleRight(); }
-    });
+    document.addEventListener('keydown', shortcuts);
 
     api.onChatEvent(handleChatEvent);
     api.onMenu(async (msg) => {
