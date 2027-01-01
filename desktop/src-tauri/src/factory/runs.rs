@@ -322,6 +322,8 @@ pub fn list(core: &Arc<Core>, project: &str) -> Result<Value> {
                 "startedAt":r["startedAt"].as_u64().or_else(||chats.iter().filter_map(|chat|time(&chat["createdAt"])).min()),
                 "updatedAt":updated,
                 "readyAt":if file.is_some(){finished(t)}else if view.stage=="ready"{bead.and_then(|bead|time(&bead["closedAt"]))}else{None},
+                "activeMs":run::active(r),
+                "minuteLimit":r["limits"]["minutes"].as_u64(),
                 "tokens":n(&r["tokens"]),
                 "tokenLimit":r["limits"]["tokens"].as_u64(),
                 "attempts":n(&r["attempts"]),

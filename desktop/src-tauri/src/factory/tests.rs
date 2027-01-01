@@ -329,6 +329,25 @@ fn repairs_are_bounded_and_contract_updates_preserve_accounting() {
     assert_eq!(run::gate(&r, &e)["reason"], "Task token budget exhausted.");
 }
 #[test]
+fn time_budget_counts_work_and_not_waiting() {
+    let p = project();
+    let (_, mut r, e) = prepared(p.path(), "Factory", "high", json!([{"check":"unit"}]));
+    pass(&mut r, &e);
+    let limit = n(&r["limits"]["minutes"]) * 60000;
+    r["startedAt"] = json!(now() - 10 * limit);
+    assert_eq!(run::budget(&r), "");
+    assert_eq!(run::remaining(&r), limit);
+    // Work in progress counts, and is kept when the station ends.
+    r["activeMs"] = json!(limit / 2);
+    r["activeSince"] = json!(now() - limit / 4);
+    assert!(run::active(&r) >= limit * 3 / 4 && run::budget(&r).is_empty());
+    run::stop_clock(&mut r);
+    assert!(run::active(&r) >= limit * 3 / 4 && r["activeSince"].is_null());
+    r["activeSince"] = json!(now() - limit / 4);
+    assert_eq!(run::gate(&r, &e)["reason"], "Task time budget exhausted.");
+    assert_eq!(run::remaining(&r), 0);
+}
+#[test]
 fn queue_skips_unapproved_or_blocked_rows() {
     let q = json!({"mode":"Autonomous","active":true,"tokens":0,"maxTokens":10,"startedAt":now(),"maxMinutes":1});
     let tasks = json!([{"approved":false},{"approved":true,"blockedBy":["dep"]},{"approved":true,"archived":true},{"approved":true,"column":"working"},{"approved":true,"column":"triage","id":"eligible"}]);
@@ -550,6 +569,11 @@ fn assisted_contract_resumes_versioned_evidence_after_restart() {
     execute(&core, project, &chat, "verify", &Value::Null).unwrap();
     assert_eq!(inspect(&core, project, id).unwrap()["next"], "human");
     assert!(execute(&core, project, &chat, "human", &json!({"version":"stale"})).is_err());
+    // A late decision does not use up the time budget; the checks that ran do.
+    let mut t = task(&core, project, &chat).unwrap();
+    assert!(n(&t["run"]["activeMs"]) > 0 && t["run"]["activeSince"].is_null());
+    t["run"]["startedAt"] = json!(now() - 24 * 3_600_000);
+    save(&core, project, &t).unwrap();
     execute(
         &core,
         project,

@@ -345,8 +345,7 @@ pub fn checks(
                     && inventory::fingerprint(&dest, c)? == s(&r["fingerprint"]),
                 "Verification copy differs from approved source."
             );
-            let remaining =
-                (n(&r["startedAt"]) + n(&r["limits"]["minutes"]) * 60000).saturating_sub(now());
+            let remaining = run::remaining(r);
             ensure!(remaining > 0, "Task time budget exhausted.");
             ensure!(!plan(core)?, "Plan mode prevents verification.");
             let outcome = execute(

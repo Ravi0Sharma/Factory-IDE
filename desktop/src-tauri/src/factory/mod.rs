@@ -715,6 +715,7 @@ fn stage(
     }
     t["pending"] = json!(station);
     t["block"] = json!("");
+    run::start_clock(&mut t["run"]);
     save(core, project, t)?;
     changed(core, s(&t["id"]));
     let outcome = (|| -> Result<()> {
@@ -756,6 +757,7 @@ fn stage(
         t["block"] = json!(e.to_string());
     }
     t["pending"] = Value::Null;
+    run::stop_clock(&mut t["run"]);
     save(core, project, t)?;
     outcome
 }
@@ -845,6 +847,7 @@ fn execute(
             if truth(&previous["pending"]) {
                 previous["run"]["busy"] = Value::Null;
                 previous["run"]["buildOK"] = json!(false);
+                previous["run"]["activeSince"] = Value::Null;
                 previous["pending"] = Value::Null;
                 save(core, project, &previous)?;
             }

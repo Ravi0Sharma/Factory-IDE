@@ -58,9 +58,27 @@ pub fn renew(r: &mut Value, contract: &Value, c: &Value) -> Result<()> {
     record(r, "plan", json!({"contract":contract}));
     Ok(())
 }
+// Only time a station is working counts. Waiting for a person or in the queue does not.
+pub fn start_clock(r: &mut Value) {
+    r["activeSince"] = json!(now());
+}
+pub fn stop_clock(r: &mut Value) {
+    r["activeMs"] = json!(active(r));
+    r["activeSince"] = Value::Null;
+}
+pub fn active(r: &Value) -> u64 {
+    let working = r["activeSince"]
+        .as_u64()
+        .map_or(0, |since| now().saturating_sub(since));
+    n(&r["activeMs"]).saturating_add(working)
+}
+pub fn remaining(r: &Value) -> u64 {
+    n(&r["limits"]["minutes"])
+        .saturating_mul(60000)
+        .saturating_sub(active(r))
+}
 pub fn budget(r: &Value) -> &'static str {
-    if now() >= n(&r["startedAt"]).saturating_add(n(&r["limits"]["minutes"]).saturating_mul(60000))
-    {
+    if remaining(r) == 0 {
         "Task time budget exhausted."
     } else if n(&r["tokens"]) >= n(&r["limits"]["tokens"]) {
         "Task token budget exhausted."
