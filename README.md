@@ -49,6 +49,14 @@ AgentIde does not commit. It reads Git to find the commit a run ended up in, and
 - **Reworked** – the run was reopened, the commit was reverted, or at least half of its files changed again.
 - **Pending** – it is not committed yet, or the 7 days have not passed.
 
+## What the factory learns
+
+- **Earlier runs:** Plan and Build are told about earlier runs on the same files that failed, stopped or were sent back.
+- **Lessons:** with automatic memory on, a run that had problems becomes one short note. Agents only see it after you approve it.
+- **Skills:** when the same check error shows up in three runs and one of them solved it, AgentIde proposes a skill. It stays off until you approve it.
+- **Changed files:** an approved note is flagged when its files have changed since.
+- **What runs used:** every run lists the notes and skills it was given, and Metrics compares runs with and without them.
+
 ## How AgentIde steers the work
 
 - **Context Engineering** pulls in relevant rules, skills and decisions. Handoff is prepared at 40 % and the session switches at 50 %.
