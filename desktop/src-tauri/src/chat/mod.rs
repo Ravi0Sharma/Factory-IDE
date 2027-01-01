@@ -194,7 +194,7 @@ fn send(core: &Arc<Core>, project: &str, id: &str, text: &str, station: bool) ->
     else {
         return error(&format!("{} is not installed.", agents::label(&agent)));
     };
-    let lean = chat["context"]["prepare"] == true;
+    let lean = context::lean(&chat);
     let instructions = core.system_prompt(project, &chat, lean)?;
     let memory = if lean {
         String::new()

@@ -137,6 +137,18 @@ fn policy(context: &Value, expected: u64, changed: bool, large: bool) -> Value {
     json!({"kind":kind, "percent":percent,"prepare":!reason.is_empty() || percent.is_some_and(|n| n >= 40.0), "reason":reason})
 }
 
+// Leaves skills and notes out only while a filling session goes on. A new session has to be told everything again.
+pub fn lean(chat: &Value) -> bool {
+    let c = &chat["context"];
+    c["prepare"] == true
+        && string(&c["reason"]).is_empty()
+        && c["manual"] != true
+        && c["inProgress"] != true
+        && c["agent"] == chat["agent"]
+        && string(&c["role"]) == role(chat)
+        && !string(&chat["sessionId"]).is_empty()
+}
+
 fn add_source(root: &Path, sources: &mut Vec<Value>, name: &str, why: &str) -> bool {
     if sources.iter().any(|s| s["name"] == name) {
         return true;
@@ -563,6 +575,24 @@ pub fn complete(chat: &mut Value, turn: Turn, stats: Stats, offset: usize, ok: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_filling_session_that_goes_on_is_lean() {
+        let chat = json!({"agent":"codex","stepId":"build","sessionId":"s",
+            "context":{"prepare":true,"reason":"","agent":"codex","role":"build"}});
+        assert!(lean(&chat));
+        for (path, value) in [
+            ("/context/prepare", json!(false)),
+            ("/context/reason", json!("Completed milestone")),
+            ("/context/role", json!("plan")),
+            ("/agent", json!("claude")),
+            ("/sessionId", Value::Null),
+        ] {
+            let mut other = chat.clone();
+            *other.pointer_mut(path).unwrap() = value;
+            assert!(!lean(&other), "{path}");
+        }
+    }
 
     #[test]
     fn matches_recorded_javascript_context_preparation() {
