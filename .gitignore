@@ -6,6 +6,8 @@ desktop/dist/
 *.md
 !README.md
 !README.sv.md
+!docs/synthetic-data.md
+!docs/synthetic-data-full.md
 
 # work in progress
 work/
