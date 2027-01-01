@@ -1,0 +1,79 @@
+// What the AgentIde backend returns (desktop/src-tauri/src/factory/runs.rs, config.rs and store.rs).
+export type Station = 'triage' | 'plan' | 'build' | 'risk' | 'verify' | 'review' | 'human' | 'ready'
+export type RunState = 'running' | 'needs_you' | 'paused' | 'queued' | 'ready' | 'open'
+export type Risk = 'low' | 'medium' | 'high'
+export type AgentId = 'claude' | 'codex' | 'gemini'
+
+export type RunChat = { id: string; title: string; agent: string; stepId: string | null; running: boolean }
+export type Run = {
+  id: string
+  chatId: string | null
+  beadId: string | null
+  title: string
+  goal: string
+  agent: string | null
+  managed: boolean // runs through the approved factory, rather than as plain chats on a task
+  stage: Station
+  state: RunState
+  reason: string
+  risk: Risk | null
+  startedAt: number | null
+  updatedAt: number
+  readyAt: number | null
+  tokens: number
+  tokenLimit: number | null
+  attempts: number
+  costUsd: number | null
+  checks: { id: string; status: string; durationMs: number }[]
+  history: { at: number; station: string }[]
+  changes: string[]
+  chats: RunChat[]
+}
+export type RunList = { active: boolean; mode: string | null; busy: boolean; queue: boolean; runs: Run[] }
+
+export type Criterion = string | { check?: string; name?: string }
+export type Report = {
+  busy: boolean
+  run?: {
+    contract: { goal: string; scope: string[]; protected: string[]; done_when: Criterion[] }
+    attempts: number
+    limits: { minutes: number; tokens: number; attempts: number }
+    assessment?: { reasons?: string[]; lines?: string[] } | null
+    results: { id: string; status: string; exitCode: number | null; summary?: string; durationMs?: number; command?: string[] }[]
+    review?: { ok: boolean; feedback: string } | null
+  }
+  edits?: { file: string; original: string | null; value: string }[]
+}
+
+export type Condition = 'pass' | 'review' | 'high' | 'notHigh' | 'repair'
+export type FlowNode = { id: Station; agent?: AgentId; skills?: string[]; x?: number; y?: number }
+export type FlowEdge = { from: Station; to: Station; when: Condition; limit?: number }
+export type Line = { name: string; risk: Risk; paths: string[]; required?: string[]; enabled?: boolean; review?: boolean }
+export type Config = {
+  version: number
+  template: string
+  cwd: string
+  mode: 'Assisted' | 'Factory' | 'Autonomous'
+  review: 'always' | 'medium' | 'high' | 'never'
+  workflow: { nodes: FlowNode[]; edges: FlowEdge[] }
+  lines: Line[]
+  checks: Record<string, string[]>
+  required: string[]
+  fromMedium: string[]
+  timeoutSeconds: number
+  maxRepairAttempts: number
+  taskBudget: { maxMinutes: number; maxTokens: number }
+  [key: string]: unknown
+}
+export type Factory = { config: Config; templates: Record<string, Config>; active: boolean }
+export type Simulation = {
+  risk: Risk
+  route: Station[]
+  lines: string[]
+  reasons: string[]
+  checks: string[]
+  uncertain: boolean
+  requiresHuman: boolean
+}
+export type Step = { id?: string; name: string; prompt: string; agent: AgentId | null; skills: string[] }
+export type Skill = { id: string; name: string; description?: string }

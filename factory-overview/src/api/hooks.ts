@@ -1,0 +1,47 @@
+import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
+import { call, host, onChange } from './host'
+import type { Config, Factory, Report, RunList, Skill, Step } from './types'
+
+export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: false, refetchOnWindowFocus: false } } })
+onChange(() => void queryClient.invalidateQueries())
+
+export const useProject = () => useSyncExternalStore(onChange, () => host().project())
+
+function useProjectQuery<T>(key: unknown[], read: (project: string) => Promise<T>, options: { enabled?: boolean; refetchInterval?: (data?: T) => number | false } = {}) {
+  const project = useProject()
+  return useQuery<T>({
+    queryKey: [project, ...key],
+    queryFn: () => read(project!),
+    enabled: !!project && options.enabled !== false,
+    refetchInterval: (q) => options.refetchInterval?.(q.state.data) ?? false,
+  })
+}
+
+// Polls only while something is moving; everything else arrives through `agentide-change`.
+export const useRuns = () => useProjectQuery(['runs'], (p) => call<RunList>('listRuns', p), {
+  refetchInterval: (data) => (data?.busy || data?.queue || data?.runs.some((r) => r.state === 'running') ? 10_000 : false),
+})
+export const useReport = (chatId: string | null | undefined) =>
+  useProjectQuery(['report', chatId], (p) => call<Report | null>('factoryReport', p, chatId), { enabled: !!chatId })
+export const useFactory = () => useProjectQuery(['factory'], (p) => call<Factory>('getFactory', p))
+export const useSteps = () => useProjectQuery(['steps'], (p) => call<Step[]>('listSteps', p))
+export const useSkills = (agent: string) => useProjectQuery(['skills', agent], (p) => call<Skill[]>('listSkills', p, agent))
+
+const changed = () => { host().settingsChanged(); return queryClient.invalidateQueries() }
+
+export function useSaveFactory() {
+  const project = useProject()
+  return useMutation({
+    mutationFn: ({ config, activate }: { config: Config; activate?: boolean }) => call<Factory>(activate ? 'activateFactory' : 'saveFactory', project!, config),
+    onSuccess: changed,
+  })
+}
+export function useSaveStep() {
+  const project = useProject()
+  return useMutation({ mutationFn: (step: Step) => call<Step>('saveStep', project!, step), onSuccess: changed })
+}
+export function useDeleteStep() {
+  const project = useProject()
+  return useMutation({ mutationFn: (id: string) => call('deleteStep', project!, id), onSuccess: changed })
+}
