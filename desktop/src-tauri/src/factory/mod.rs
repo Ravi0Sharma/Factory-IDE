@@ -472,6 +472,12 @@ pub fn prompt(core: &Arc<Core>, project: &str, chat: &Value) -> Result<String> {
             summary["callers"] =
                 json!(arr(&r["graph"]["edges"]).iter().take(8).collect::<Vec<_>>());
         }
+        if !arr(&r["graph"]["tests"]).is_empty() {
+            summary["tests"] = json!(arr(&r["graph"]["tests"]).iter().take(8).collect::<Vec<_>>());
+        }
+        if r["graph"]["partial"] == true {
+            summary["callersIncomplete"] = json!(true);
+        }
         summary["results"] = json!(
             arr(&r["results"])
                 .iter()
