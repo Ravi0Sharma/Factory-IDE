@@ -1825,6 +1825,8 @@
     });
     $('toggle-left').addEventListener('click', toggleLeft);
     $('toggle-right').addEventListener('click', toggleRight);
+    // Built from ../factory-demo (`npm run build:demo`); it links back to index.html.
+    $('open-factory-demo').addEventListener('click', () => { window.location.href = 'factory-demo/index.html'; });
     $('show-skills').addEventListener('click', () => showPanel('skills'));
     $('show-beads').addEventListener('click', () => showPanel('beads'));
     $('bead-link').addEventListener('click', () => {
