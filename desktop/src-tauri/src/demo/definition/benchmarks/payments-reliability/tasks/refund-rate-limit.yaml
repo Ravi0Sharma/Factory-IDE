@@ -1,0 +1,8 @@
+title: Limit refunds to 20 per minute per merchant
+prompt: >-
+  Add a rate limit of 20 refunds per minute for each merchant and return a
+  clear error when it is reached.
+successCriteria:
+  - The 21st refund within a minute is rejected with HTTP 429.
+  - Limits are tracked per merchant, not globally.
+tags: [payments, rate-limit]
