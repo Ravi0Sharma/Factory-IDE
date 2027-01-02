@@ -1395,7 +1395,15 @@ fn queue(core: &Arc<Core>, project: &str, enable: bool) -> Result<Value> {
             if working == 0 {
                 break;
             }
-            let result = finished.recv()?;
+            // A task approved meanwhile should not wait for this one when there is room for both.
+            let result = if working < parallel {
+                match finished.recv_timeout(std::time::Duration::from_secs(2)) {
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    result => result?,
+                }
+            } else {
+                finished.recv()?
+            };
             working -= 1;
             match result {
                 Ok(t) => {
