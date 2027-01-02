@@ -1,7 +1,11 @@
 use agentide::{Core, Desktop, store};
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 struct Fixture(PathBuf);
 impl Desktop for Fixture {
@@ -63,21 +67,62 @@ fn every_bridge_method_has_a_route() {
             .collect::<Vec<_>>()
     };
     let bridge = names(include_str!("../../renderer/tauri.js"));
-    assert_eq!(bridge.len(), 57);
+    let unique = bridge.iter().collect::<std::collections::HashSet<_>>();
     assert_eq!(
-        bridge
-            .iter()
-            .collect::<std::collections::HashSet<_>>()
-            .len(),
-        57
+        unique.len(),
+        bridge.len(),
+        "a method is listed twice in desktop/renderer/tauri.js"
     );
     let routes = include_str!("../src/lib.rs");
-    for method in bridge {
+    for method in &bridge {
         assert!(
             routes.contains(&format!("\"{method}\"")),
-            "missing {method}"
+            "`{method}` is in the bridge but has no route. Add one in desktop/src-tauri/src/lib.rs, or remove it from `methods` in desktop/renderer/tauri.js."
         );
     }
+
+    // Everything the window and the pages call has to be in the bridge. Also finds call(x ? 'a' : 'b').
+    let calls =
+        regex::Regex::new(r"\bcall(?:<[^(]*>)?\(\s*(?:\w+ \? '([a-zA-Z]+)' : )?'([a-zA-Z]+)'")
+            .unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut folders = vec![
+        root.join("desktop/renderer"),
+        root.join("factory-overview/src"),
+    ];
+    let mut found = 0;
+    let mut missing = vec![];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let file = path.strip_prefix(&root).unwrap().display().to_string();
+            if path.is_dir() {
+                // The built pages are a copy of factory-overview/src.
+                if file != "desktop/renderer/factory-overview" {
+                    folders.push(path);
+                }
+                continue;
+            }
+            if file.contains(".test.") || ![".js", ".ts", ".tsx"].iter().any(|e| file.ends_with(e))
+            {
+                continue;
+            }
+            for call in calls.captures_iter(&fs::read_to_string(&path).unwrap()) {
+                for method in call.iter().skip(1).flatten().map(|m| m.as_str()) {
+                    found += 1;
+                    if !unique.contains(&method.to_owned()) {
+                        missing.push(format!("`{method}` is called in {file}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(found > 0, "found no calls, so this test checks nothing");
+    assert!(
+        missing.is_empty(),
+        "Not in the bridge: {}. Fix the name, or add it to `methods` in desktop/renderer/tauri.js and as a route in desktop/src-tauri/src/lib.rs.",
+        missing.join(", ")
+    );
 }
 
 #[test]

@@ -159,6 +159,7 @@
         "README.md",
         "TESTING.md",
         "docs/**",
+        "factory/proof/**",
         "factory-overview/README.md",
         "desktop/renderer/*.css",
         "factory-overview/src/styles.css",

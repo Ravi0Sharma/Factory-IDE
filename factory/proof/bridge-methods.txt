@@ -1,0 +1,64 @@
+## BEFORE: a method is added correctly, the old test goes red because of the number
+<     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild',
+>     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild', 'completed',
+$ cargo test --test desktop every_bridge_method
+test every_bridge_method_has_a_route ... FAILED
+---- every_bridge_method_has_a_route stdout ----
+thread 'every_bridge_method_has_a_route' (63460735) panicked at tests/desktop.rs:66:5:
+assertion `left == right` failed
+  left: 58
+ right: 57
+    every_bridge_method_has_a_route
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+error: test failed, to rerun pass `--test desktop`
+
+## AFTER: the same correct addition passes
+<     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild',
+>     'beadsStatus', 'initBeads', 'listBeads', 'createBead', 'updateBead', 'moveBead', 'decideBuild', 'completed',
+$ cargo test --test desktop every_bridge_method
+test every_bridge_method_has_a_route ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.03s
+
+## AFTER: a misspelled call is stopped
+<     const chat = await call('getChat', state.project, chatId);
+>     const chat = await call('getChats', state.project, chatId);
+<     const chat = await call('getChat', state.project, chatId);
+>     const chat = await call('getChats', state.project, chatId);
+$ cargo test --test desktop every_bridge_method
+test every_bridge_method_has_a_route ... FAILED
+---- every_bridge_method_has_a_route stdout ----
+thread 'every_bridge_method_has_a_route' (63461499) panicked at tests/desktop.rs:121:5:
+Not in the bridge: `getChats` is called in desktop/renderer/app.js, `getChats` is called in desktop/renderer/app.js. Fix the name, or add it to `methods` in desktop/renderer/tauri.js and as a route in desktop/src-tauri/src/lib.rs.
+    every_bridge_method_has_a_route
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.02s
+error: test failed, to rerun pass `--test desktop`
+
+## AFTER: a method missing from the bridge is stopped
+<     'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns', 'suggestRoles', 'run
+>     'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns', 'suggestRoles', 'ans
+$ cargo test --test desktop every_bridge_method
+test every_bridge_method_has_a_route ... FAILED
+---- every_bridge_method_has_a_route stdout ----
+thread 'every_bridge_method_has_a_route' (63461778) panicked at tests/desktop.rs:121:5:
+Not in the bridge: `runProof` is called in factory-overview/src/api/hooks.ts. Fix the name, or add it to `methods` in desktop/renderer/tauri.js and as a route in desktop/src-tauri/src/lib.rs.
+    every_bridge_method_has_a_route
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.02s
+error: test failed, to rerun pass `--test desktop`
+
+## AFTER: one half of a choice is missing
+<     'getFactory', 'simulateFactory', 'saveFactory', 'activateFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns', 'suggestRoles', 'run
+>     'getFactory', 'simulateFactory', 'saveFactory', 'factoryReport', 'factoryAction', 'factoryQueue', 'factoryStop', 'listRuns', 'suggestRoles', 'runProof', 'answerGuar
+$ cargo test --test desktop every_bridge_method
+test every_bridge_method_has_a_route ... FAILED
+---- every_bridge_method_has_a_route stdout ----
+thread 'every_bridge_method_has_a_route' (63461971) panicked at tests/desktop.rs:121:5:
+Not in the bridge: `activateFactory` is called in factory-overview/src/api/hooks.ts. Fix the name, or add it to `methods` in desktop/renderer/tauri.js and as a route in desktop/src-tauri/src/lib.rs.
+    every_bridge_method_has_a_route
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.02s
+error: test failed, to rerun pass `--test desktop`
+
+## AFTER: today's code passes
+$ cargo test --test desktop every_bridge_method
+test every_bridge_method_has_a_route ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.01s
+

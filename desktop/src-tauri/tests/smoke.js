@@ -10,7 +10,6 @@ window.addEventListener('load', async () => {
       check(!row?.error, method + ' ' + row?.error);
       return row;
     };
-    check(Object.keys(api).length === 59, 'Missing API methods');
     const [project] = await call('listProjects');
     const p = project.path;
     check(project.name === 'Demo åäö', 'Unexpected profile');
