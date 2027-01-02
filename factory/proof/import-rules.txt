@@ -1,0 +1,25 @@
+The known warnings are left out.
+
+## Shared code that imports a page is stopped
+factory-overview/src/lib/clock.ts: import '@/pages/blueprint/layout'
+$ npm run lint:overview
+src/lib/clock.ts:12:1: error eslint(no-restricted-imports): '@/pages/blueprint/layout' import is restricted from being used by a pattern. help: Shared code must not import a page. Move what both need to src/lib or src/components.
+exit 1
+
+## Also with a relative path
+factory-overview/src/lib/clock.ts: import '../pages/blueprint/layout'
+$ npm run lint:overview
+src/lib/clock.ts:12:1: error eslint(no-restricted-imports): '../pages/blueprint/layout' import is restricted from being used by a pattern. help: Shared code must not import a page. Move what both need to src/lib or src/components.
+exit 1
+
+## A cycle is stopped (decisions.ts already imports stations.ts)
+factory-overview/src/lib/stations.ts: export { runAsk } from './decisions'
+$ npm run lint:overview
+src/lib/decisions.ts:2:39: error import(no-cycle): Dependency cycle detected help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+src/lib/stations.ts:22:24: error import(no-cycle): Dependency cycle detected help: Refactor to remove the cycle. Consider extracting shared code into a separate module that both files can import.
+exit 1
+
+## Today's code passes
+$ npm run lint:overview
+exit 0
+
