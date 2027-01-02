@@ -10,7 +10,8 @@ Run from `desktop/`. Independent ones can run at the same time.
 |---|---|
 | `npm run fmt:rust`, `npm run check:rust` | Formatting and lints in the Rust core. Warnings are errors. |
 | `npm test` | The Rust core: chats, runs, landing a change, memory, skills, Beads. |
-| `npm run lint:overview`, `npm run typecheck:overview`, `npm run test:overview` | Home, Runs, Dependencies, Metrics and Factory. Lint shows known warnings and passes. |
+| `npm run lint` | The window (`desktop/renderer`) and the pages: misspelled names and unused code. Shows known warnings and passes. |
+| `npm run typecheck:overview`, `npm run test:overview` | Home, Runs, Dependencies, Metrics and Factory. |
 | `npm run smoke` | Opens the real window in an empty profile and walks through every page. With `$AGENTIDE_PROOF` set it saves pictures there. |
 
 Needs Rust and Node, and `npm ci` in `factory-overview/`. Beads (`bd`) and Graphify are optional, and tests that need them are skipped without them.

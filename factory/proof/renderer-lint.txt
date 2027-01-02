@@ -1,0 +1,15 @@
+## A misspelled name is stopped
+desktop/renderer/board.js: window.probe = () => renderRunPanell(1);
+$ npm run lint:renderer
+renderer/board.js:258:22: error eslint(no-undef): 'renderRunPanell' is not defined. help: Either define 'renderRunPanell' or remove the reference to it. If 'renderRunPanell' is a global variable, add it to the 'globals' configuration.
+exit 1
+
+## Spelled right, it passes
+desktop/renderer/board.js: window.probe = () => window.renderRunPanel(1);
+$ npm run lint:renderer
+exit 0
+
+## Today's code passes
+$ npm run lint:renderer
+exit 0
+

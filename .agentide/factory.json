@@ -116,7 +116,7 @@
     "lint": [
       "npm",
       "run",
-      "lint:overview"
+      "lint"
     ],
     "typecheck": [
       "npm",
@@ -237,6 +237,7 @@
         ".agentide/**",
         ".gitignore",
         "desktop/package.json",
+        "desktop/.oxlintrc.json",
         "desktop/package-lock.json",
         "desktop/src-tauri/Cargo.toml",
         "desktop/src-tauri/Cargo.lock",
