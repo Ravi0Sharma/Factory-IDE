@@ -229,7 +229,7 @@ pub fn refresh(core: &Arc<Core>) -> Result<()> {
     }
     store::atomic_write(
         &folder.join("agentide.md"),
-        include_bytes!("../../../README.md"),
+        include_bytes!("../../../docs/guide.md"),
     )?;
     store::write_json(
         &folder.join("overview.json"),
